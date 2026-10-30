@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright 2025 Ingo Ruhnke <grumbel@gmail.com>
 #include "procedural/primitives.hpp"
+#include "world/heightmap.hpp"
 #include "render/gl_loader.hpp"
 
 #include <cmath>
@@ -279,3 +280,55 @@ PrimMesh PrimMesh::portal_ring(float x, float y, float z, float radius, float ya
 }
 
 } // namespace axioth
+
+void MovingTank::set_pose(float px, float py, float pz, float yaw) {
+  if (std::fabs(px - x) > 1e-3f || std::fabs(pz - z) > 1e-3f ||
+      std::fabs(py - y) > 1e-3f || std::fabs(yaw - yaw_deg) > 0.5f) {
+    dirty = true;
+  }
+  x = px; y = py; z = pz; yaw_deg = yaw;
+}
+
+void MovingTank::update(float dt, const Heightmap* map) {
+  path_t += (speed * dt) / std::max(2.0f * (hx + hz), 1.0f);
+  if (path_t > 1.0f) path_t -= std::floor(path_t);
+
+  // Rectangular loop: bottom → right → top → left
+  float peri = 2.0f * (hx + hz);
+  float d = path_t * peri;
+  float px, pz, yaw;
+  if (d < hx * 2.0f) {
+    // bottom edge, +X
+    float u = d / (hx * 2.0f);
+    px = cx - hx + u * 2.0f * hx;
+    pz = cz - hz;
+    yaw = 0.0f;
+  } else if (d < hx * 2.0f + hz * 2.0f) {
+    float u = (d - hx * 2.0f) / (hz * 2.0f);
+    px = cx + hx;
+    pz = cz - hz + u * 2.0f * hz;
+    yaw = 90.0f;
+  } else if (d < hx * 4.0f + hz * 2.0f) {
+    float u = (d - hx * 2.0f - hz * 2.0f) / (hx * 2.0f);
+    px = cx + hx - u * 2.0f * hx;
+    pz = cz + hz;
+    yaw = 180.0f;
+  } else {
+    float u = (d - hx * 4.0f - hz * 2.0f) / (hz * 2.0f);
+    px = cx - hx;
+    pz = cz + hz - u * 2.0f * hz;
+    yaw = 270.0f;
+  }
+
+  float py = y;
+  if (map) {
+    py = map->height_at_world(px, pz);
+  }
+  set_pose(px, py, pz, yaw);
+
+  if (dirty) {
+    mesh.destroy();
+    mesh = PrimMesh::tank(x, y, z, yaw_deg, scale);
+    dirty = false;
+  }
+}

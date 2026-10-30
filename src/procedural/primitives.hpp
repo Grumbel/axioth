@@ -72,3 +72,22 @@ struct PrimMesh {
 };
 
 } // namespace axioth
+
+// Lightweight animated tank that rebuilds its mesh when pose changes.
+struct MovingTank {
+  float x = 0, y = 0, z = 0;
+  float yaw_deg = 0;
+  float scale = 1.5f;
+  float speed = 8.0f;       // world units / sec along path
+  float path_t = 0;         // 0..1 along patrol loop
+  // Rectangular patrol in XZ (centre + half extents)
+  float cx = 0, cz = 0;
+  float hx = 40.0f, hz = 25.0f;
+  PrimMesh mesh;
+  bool dirty = true;
+
+  void set_pose(float px, float py, float pz, float yaw);
+  void update(float dt, const Heightmap* map /*nullable*/);
+  void draw() const { mesh.draw(); }
+  void destroy() { mesh.destroy(); }
+};

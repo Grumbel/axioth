@@ -235,6 +235,51 @@ int main(int argc, char* argv[]) {
                 << " (+ tunnels & portals)\n";
     }
 
+    // Tunnels along canyon floors
+    {
+      int placed = 0;
+      for (int z = 2; z < map.size_z - 2 && placed < 24; ++z) {
+        for (int x = 2; x < map.size_x - 2 && placed < 24; ++x) {
+          if (map.height_at(x, z) > 0) continue;
+          int low_n = 0;
+          if (map.height_at(x+1,z) <= 1) ++low_n;
+          if (map.height_at(x-1,z) <= 1) ++low_n;
+          if (map.height_at(x,z+1) <= 1) ++low_n;
+          if (map.height_at(x,z-1) <= 1) ++low_n;
+          if (low_n < 2) continue;
+          if ((x + z * 3) % 5 != 0) continue;
+          float wx = (x + 0.5f) * map.cell_size;
+          float wy = map.world_height_at(x, z);
+          float wz = (z + 0.5f) * map.cell_size;
+          float yaw = 0.0f;
+          if (map.height_at(x, z+1) <= 1 && map.height_at(x, z-1) <= 1)
+            yaw = 90.0f;
+          props.push_back(axioth::PrimMesh::tunnel_segment(
+              wx, wy, wz, map.cell_size * 0.95f, map.cell_size * 0.42f, yaw));
+          ++placed;
+        }
+      }
+      std::cout << "Canyon tunnel pieces: " << placed << "\n";
+    }
+
+    // Patrolling Tron tanks on the landscape
+    std::vector<axioth::MovingTank> patrol;
+    {
+      auto add_patrol = [&](float cx, float cz, float hx, float hz, float spd, float sc) {
+        axioth::MovingTank t;
+        t.cx = cx; t.cz = cz; t.hx = hx; t.hz = hz;
+        t.speed = spd; t.scale = sc;
+        t.path_t = static_cast<float>(patrol.size()) * 0.17f;
+        t.y = map.height_at_world(cx, cz);
+        t.update(0.0f, &map);
+        patrol.push_back(std::move(t));
+      };
+      add_patrol(world_size * 0.25f, world_size * 0.25f, 50.0f, 35.0f, 14.0f, 2.0f);
+      add_patrol(world_size * 0.7f,  world_size * 0.4f,  40.0f, 40.0f, 11.0f, 1.7f);
+      add_patrol(world_size * 0.5f,  world_size * 0.75f, 55.0f, 30.0f, 16.0f, 2.2f);
+      std::cout << "Patrol tanks: " << patrol.size() << "\n";
+    }
+
     axioth::Camera camera;
 
     const float world_size = map.size_x * map.cell_size;
@@ -283,6 +328,7 @@ int main(int argc, char* argv[]) {
               << "  Tree grows in a wave from the ground\n"
               << "  Floating metaball cluster drifts above the centre\n"
               << "  R – shake nearest tree in view\n"
+              << "  Tron tanks patrol the landscape\n"
               << "  ESC / Start – quit\n";
 
     using clock = std::chrono::steady_clock;
@@ -340,6 +386,8 @@ int main(int argc, char* argv[]) {
 
       for (auto& t : trees)
         t.update(dt);
+      for (auto& tank : patrol)
+        tank.update(dt, &map);
 
       // Slow orbital motion of metaball centres
       meta_time += dt;
@@ -395,6 +443,8 @@ int main(int argc, char* argv[]) {
         t.draw();
       for (auto& rob : props)
         rob.draw();
+      for (auto& tank : patrol)
+        tank.draw();
       mmesh.draw();
 
       window.swap();
@@ -402,6 +452,7 @@ int main(int argc, char* argv[]) {
 
     for (auto& t : trees) t.mesh.destroy();
     for (auto& rob : props) rob.destroy();
+    for (auto& tank : patrol) tank.destroy();
     mmesh.destroy();
     land_mesh.destroy();
   } catch (const std::exception& e) {

@@ -1,21 +1,16 @@
 # TODO / Handoff
 
 ## Current tip
-Metaballs fixed (Wyvill + correct MC). Big world with caves.
+Patrolling Tron tanks + canyon-floor tunnels. Metaballs fixed.
 
 **Base commit for this work line:** 3eceb58
 
-## Metaball fix
-- Replaced singular 1/r² field with **Wyvill** soft-object falloff (0 at radius, 1 at centre)
-- Marching cubes: bit = outside when field < threshold (standard tables)
-- Pre-sample density grid, stable edge interpolation
-- Larger cluster scaled for 512-unit world, threshold 0.42
-
-## World
-- cell 8, map 64², carved canyons/caverns
-- tanks, tunnels, towers, crystals, portals, robots
+## This step
+- **MovingTank**: rectangular patrol loop, follows heightmap floor, rebuilds mesh on pose change
+- Three patrol tanks at different speeds/scales
+- **Canyon tunnels**: tunnel segments placed on heightmap floor cells (h==0 channels)
 
 ## Next
-- Moving tanks, ImGui, true tunnel-in-canyon placement
+- ImGui, more interaction
 
 Update after every meaningful step.
