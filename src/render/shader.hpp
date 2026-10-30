@@ -1,0 +1,29 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright 2025 Ingo Ruhnke <grumbel@gmail.com>
+#pragma once
+
+#include "render/gl_loader.hpp"
+#include <string>
+
+namespace axioth {
+
+class Shader {
+public:
+  Shader() = default;
+  ~Shader() { destroy(); }
+
+  Shader(const Shader&) = delete;
+  Shader& operator=(const Shader&) = delete;
+
+  bool load(const char* vert_src, const char* frag_src);
+  void destroy();
+  void use() const;
+  void set_mat4(const char* name, const float* m) const;
+
+  unsigned id() const { return m_id; }
+
+private:
+  unsigned m_id = 0;
+};
+
+} // namespace axioth

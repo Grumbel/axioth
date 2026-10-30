@@ -22,6 +22,10 @@ add_executable(axioth
   src/render/camera.cpp
   src/render/camera.hpp
   src/render/gl_loader.hpp
+  src/render/shader.cpp
+  src/render/shader.hpp
+  src/world/heightmap.cpp
+  src/world/heightmap.hpp
 )
 
 target_include_directories(axioth PRIVATE

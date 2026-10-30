@@ -1,70 +1,66 @@
 # TODO / Handoff
 
 ## Current tip
-Project renamed to **Axioth**. Phase 0 skeleton in place (window + context + free-fly camera + clear).
-Name candidates preserved in `docs/name-candidates.md`.
+Phase 1 progress: GameController FPS controls + Sentinel-style height-varying grid landscape.
 
 **Base commit for this work line:** 3eceb58
 
-> Note: Previous “cgi-world” bundles used base a9fa806. The intermediate first bundle was deleted; this is a clean restart of the stack under the final name while preserving all content and decisions.
-
 ## Decisions
-- **Name**: Axioth (chosen 2026-10-30)
-- **OpenGL target**: 3.3 core primary, keep a GLES 2.0-compatible subset in mind.
-- **Dear ImGui**: Yes, for debugging / live parameter tweaking.
-- **Trees**: L-systems preferred for flexibility (see docs/procedural-ideas.md).
+- **Name**: Axioth
+- **OpenGL**: 3.3 core primary, GLES2-friendly subset
+- **ImGui**: later for debugging
+- **Trees**: L-systems preferred
+- **Landscape**: Sentinel-style discrete heightmap (stepped cells, chequer colours) – not Minecraft voxels
 
-## High-level Plan (iterative)
+## High-level Plan
 
 ### Phase 0 – Skeleton
-- [x] Repo init, AGENTS.md, TODO.md, LICENSE
-- [x] flake.nix (SDL3 + cmake + gcc)
-- [x] CMakeLists.txt
-- [x] SDL3 window + OpenGL 3.3 core context
-- [x] Minimal GL loader (clear / viewport / enable / getString)
-- [x] Free-fly camera (WASD + mouse, TAB to capture)
-- [x] Clear to dark blue void
-- [x] Project rename to Axioth + name candidates archived
-- [ ] Confirm it builds & runs on NixOS (user side)
+- [x] Repo, docs, LICENSE, flake, CMake
+- [x] SDL3 window + 3.3 core context
+- [x] Minimal GL loader
+- [x] Free-fly camera
+- [x] Project rename to Axioth
 
-### Phase 1 – Core Rendering & Aesthetic Foundations (next)
-- Expand GL loader as needed (or switch to glad)
-- Simple shader pipeline (vertex + fragment)
-- Primitive mesh generators (box, cylinder, …)
-- Classic infinite grid floor (shader or geometry)
-- Camera matrices (look-at + perspective) – introduce glm
-- Basic lighting (directional + neon point lights)
-- Optional early ImGui for debug overlay
+### Phase 1 – Core Rendering & Aesthetic Foundations (in progress)
+- [x] GameController support (standard FPS layout)
+- [x] Unified InputState (keyboard + mouse + gamepad)
+- [x] Basic view / perspective matrices (hand-rolled, no glm yet)
+- [x] Simple shader pipeline
+- [x] Sentinel-style heightmap landscape (discrete heights, stepped sides, chequer)
+- [ ] Optional: early ImGui
+- [ ] Better lighting / neon accents
+- [ ] glm dependency (cleaner matrices)
 
 ### Phase 2 – Procedural Trees (L-system)
 - Turtle interpreter → segment list
-- Mesh from segments (tapered cylinders / boxes)
-- Growth animation
-- Raycast + shake / grow interaction
-- ImGui rule editor
+- Mesh from segments
+- Growth + interaction
 
-### Phase 3 – Geometric Robots & Tron-style Tanks
-…
-
-### Phase 4 – World Scale & Structure
-…
-
-### Phase 5 – Interaction & Dynamism
-…
-
-### Phase 6 – Polish & VR path
-…
+### Phase 3+ – Robots, tanks, tunnels, sky objects, VR…
 
 ## Controls (current)
-- WASD / Space / Ctrl – move
-- TAB – toggle mouse capture
-- Mouse – look (when captured)
+**Keyboard + Mouse**
+- WASD / arrows – move
+- Space – up, Ctrl / C – down
+- TAB – toggle mouse capture, mouse – look
 - ESC – quit
 
+**GameController (FPS style)**
+- Left stick – move
+- Right stick – look
+- A / Cross or Right Trigger – up
+- B / Circle or Left Trigger – down
+- Start – quit
+
 ## Next concrete steps
-1. User tests the skeleton on NixOS
-2. Add glm + proper perspective / look-at matrix path
-3. Draw a simple ground grid
-4. Then move to L-system trees
+1. User tests on NixOS (controller + landscape)
+2. Add simple directional lighting / emissive accents for more 80s feel
+3. L-system trees that sit on the heightmap
+4. Optional: ImGui for heightmap seed / size tweaking
+
+## Notes
+- Heightmap generation is deterministic from a seed; change seed for different landscapes.
+- Mesh includes top quads + vertical faces where a cell is higher than its neighbour (classic stepped Sentinel look).
+- No external math library yet; matrices are hand-written. glm is the planned next dependency.
 
 Update this file after every meaningful step.
