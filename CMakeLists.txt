@@ -26,6 +26,8 @@ add_executable(axioth
   src/render/shader.hpp
   src/world/heightmap.cpp
   src/world/heightmap.hpp
+  src/world/biome_grid.cpp
+  src/world/biome_grid.hpp
   src/procedural/lsystem.cpp
   src/procedural/lsystem.hpp
 )

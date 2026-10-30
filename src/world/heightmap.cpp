@@ -87,10 +87,9 @@ Heightmap Heightmap::generate_sentinel_like(int size, unsigned seed) {
   return map;
 }
 
-void HeightmapMesh::build(const Heightmap& map) {
+void HeightmapMesh::build(const Heightmap& map, const BiomeGrid* biomes) {
   destroy();
 
-  // pos(3) + normal(3) + color(3)
   struct Vertex {
     float x, y, z;
     float nx, ny, nz;
@@ -103,14 +102,21 @@ void HeightmapMesh::build(const Heightmap& map) {
   const float cs = map.cell_size;
   const float hs = map.height_scale;
   const float inset = cs * 0.28f;
+  const float max_h = 8.0f; // matches generator clamp
 
-  auto color_for = [](int x, int z, int h) -> std::tuple<float,float,float> {
-    const bool light = ((x + z) & 1) == 0;
-    float shade = 0.55f + h * 0.045f;
-    if (light)
-      return {0.16f * shade, 0.58f * shade, 0.68f * shade};
-    else
-      return {0.07f * shade, 0.22f * shade, 0.32f * shade};
+  auto color_for_cell = [&](int x, int z, int h, float& r, float& g, float& b) {
+    if (biomes && biomes->size_x == map.size_x && biomes->size_z == map.size_z) {
+      BiomeGrid::color_for(biomes->at(x, z), h / max_h, r, g, b);
+      // tiny residual chequer for structure
+      const bool light = ((x + z) & 1) == 0;
+      float ch = light ? 1.04f : 0.96f;
+      r *= ch; g *= ch; b *= ch;
+    } else {
+      const bool light = ((x + z) & 1) == 0;
+      float shade = 0.55f + h * 0.045f;
+      if (light) { r = 0.16f * shade; g = 0.58f * shade; b = 0.68f * shade; }
+      else       { r = 0.07f * shade; g = 0.22f * shade; b = 0.32f * shade; }
+    }
   };
 
   auto add_quad = [&](float x0, float y0, float z0,
@@ -118,7 +124,6 @@ void HeightmapMesh::build(const Heightmap& map) {
                       float x2, float y2, float z2,
                       float x3, float y3, float z3,
                       float r, float g, float b) {
-    // Normal from first triangle
     float e1x = x1 - x0, e1y = y1 - y0, e1z = z1 - z0;
     float e2x = x2 - x0, e2y = y2 - y0, e2z = z2 - z0;
     float nx, ny, nz;
@@ -159,19 +164,15 @@ void HeightmapMesh::build(const Heightmap& map) {
       float ix0 = x0 + inset, iz0 = z0 + inset;
       float ix1 = x1 - inset, iz1 = z1 - inset;
 
-      auto [r, g, b] = color_for(x, z, h);
+      float r, g, b;
+      color_for_cell(x, z, h, r, g, b);
 
-      // Top
       add_quad(ix0, y_top, iz0, ix1, y_top, iz0, ix1, y_top, iz1, ix0, y_top, iz1, r, g, b);
 
       float sr = r * 0.75f, sg = g * 0.75f, sb = b * 0.75f;
-      // -Z
       add_quad(ix0, y_top, iz0, ix1, y_top, iz0, x1, y_base, z0, x0, y_base, z0, sr, sg, sb);
-      // +Z
       add_quad(ix1, y_top, iz1, ix0, y_top, iz1, x0, y_base, z1, x1, y_base, z1, sr*0.95f, sg*0.95f, sb*0.95f);
-      // -X
       add_quad(ix0, y_top, iz1, ix0, y_top, iz0, x0, y_base, z0, x0, y_base, z1, sr*0.85f, sg*0.85f, sb*0.85f);
-      // +X
       add_quad(ix1, y_top, iz0, ix1, y_top, iz1, x1, y_base, z1, x1, y_base, z0, sr*0.9f, sg*0.9f, sb*0.9f);
     }
   }
@@ -181,7 +182,6 @@ void HeightmapMesh::build(const Heightmap& map) {
   gl::GenVertexArrays(1, &vao);
   gl::GenBuffers(1, &vbo);
   gl::GenBuffers(1, &ebo);
-
   gl::BindVertexArray(vao);
   gl::BindBuffer(GL_ARRAY_BUFFER, vbo);
   gl::BufferData(GL_ARRAY_BUFFER,
@@ -199,7 +199,6 @@ void HeightmapMesh::build(const Heightmap& map) {
   gl::VertexAttribPointer(1, 3, GL_FLOAT, GL_FALSE, stride, reinterpret_cast<void*>(3 * sizeof(float)));
   gl::EnableVertexAttribArray(2);
   gl::VertexAttribPointer(2, 3, GL_FLOAT, GL_FALSE, stride, reinterpret_cast<void*>(6 * sizeof(float)));
-
   gl::BindVertexArray(0);
 }
 

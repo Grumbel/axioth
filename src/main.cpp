@@ -8,6 +8,7 @@
 #include "render/gl_loader.hpp"
 #include "render/shader.hpp"
 #include "world/heightmap.hpp"
+#include "world/biome_grid.hpp"
 #include "procedural/lsystem.hpp"
 
 #include <SDL3/SDL.h>
@@ -57,7 +58,7 @@ int main(int argc, char* argv[]) {
   (void)argv;
 
   try {
-    axioth::Window window("Axioth – lit landscape + trees", 1280, 720);
+    axioth::Window window("Axioth – biomes + trees", 1280, 720);
 
     if (!axioth::gl::load()) {
       throw std::runtime_error("Failed to load required OpenGL functions");
@@ -77,8 +78,15 @@ int main(int argc, char* argv[]) {
     }
 
     axioth::Heightmap map = axioth::Heightmap::generate_sentinel_like(48, 2026);
+
+    // L-system-inspired biome fields: branching maze regions + Sierpiński mask
+    axioth::BiomeGrid biomes;
+    biomes.resize(map.size_x, map.size_z);
+    biomes.fill_branching_maze(2026u, 0);
+    biomes.fill_sierpinski_mask(3);
+
     axioth::HeightmapMesh land_mesh;
-    land_mesh.build(map);
+    land_mesh.build(map, &biomes);
 
     // Place a handful of L-system trees on high cells
     struct PlacedTree {

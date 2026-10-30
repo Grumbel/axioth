@@ -1,48 +1,39 @@
 # TODO / Handoff
 
 ## Current tip
-Lit landscape (normals + Lambert/wrap) + first L-system trees planted on the heightmap.
+Biome grid colouring via L-system-style fields (branching maze + Sierpiński mask)
+combined with height. Trees still present.
 
 **Base commit for this work line:** 3eceb58
 
 ## Decisions
-- Name: Axioth
-- Landscape: truncated-pyramid tiles, chequer, now with per-face normals + soft wrap lighting
-- Trees: classic 3D L-system turtle → segment list → faceted cylinders
-- Look input: degrees this frame (mouse = px×sens, stick = deg/s×dt)
+- Grid colour is no longer pure chequer. Multiple procedural fields are combined:
+  - **Orthogonal branching maze** → region id, path_t, depth
+  - **Sierpiński carpet mask** → excluded (void) cells
+  - **Height** → lightens peaks
+  - Tiny residual chequer for structure
+- Palette: muted classic-CGI biomes (teal, violet, amber, phosphor, deep blue, …)
+- Geometry still truncated-pyramid tiles
+- Docs: `docs/grid-coloring-biomes.md` (full functional pipeline + Hilbert notes)
 
 ## High-level Plan
 
-### Phase 0 – Skeleton
-- [x] Repo, window, camera, clear, rename
+### Phase 1 – Core Rendering
+- [x] Controls, pyramid tiles, lighting, trees
+- [x] BiomeGrid (maze regions + Sierpiński + height blend)
+- [ ] Optional Hilbert path colouring on power-of-two pads
+- [ ] ImGui for seed / biome weights
 
-### Phase 1 – Core Rendering & Aesthetic Foundations
-- [x] GameController FPS controls (dt-scaled stick look)
-- [x] Truncated-pyramid Sentinel/Populous tiles
-- [x] Per-face normals + ambient / directional wrap lighting
-- [x] Simple shader pipeline (pos + normal + color)
-- [ ] Optional ImGui for params
-- [ ] glm later
+### Phase 2 – Trees
+- [x] Basic L-system trees on high cells
+- [ ] Richer 3D rules, growth, interaction
 
-### Phase 2 – Procedural Trees (started)
-- [x] Turtle interpreter → segment list
-- [x] Faceted cylinder mesh from segments
-- [x] Plant trees on high heightmap cells
-- [ ] Growth animation
-- [ ] Interaction (raycast → shake / grow)
-- [ ] Multiple species / live rule editing
-- [ ] Better branching rule set (pitch/roll in the string)
-
-### Phase 3+ – Robots, tanks, tunnels, sky objects, VR…
-
-## Controls
-Keyboard + mouse + gamepad (FPS). See previous notes.
-Sensitivities on Window: `mouse_look_deg_per_pixel`, `stick_look_deg_per_sec`.
+### Phase 3+ …
+…
 
 ## Next
-1. User tests lighting + trees
-2. Richer L-system rules (include & ^ \ / in the productions)
-3. Growth animation / interaction
-4. Neon edge pass or emissive accents
+1. User feedback on biome look
+2. Optional Hilbert layer / more palette control
+3. Richer tree rules + growth
 
 Update after every meaningful step.
