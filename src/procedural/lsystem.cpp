@@ -194,9 +194,48 @@ std::vector<Segment> derive_tree(const LSystemParams& params,
 
 void TreeMesh::build(const std::vector<Segment>& segs,
                      float cr, float cg, float cb,
+                     float growth,
                      int sides) {
   destroy();
   if (segs.empty()) return;
+  growth = std::clamp(growth, 0.0f, 1.0f);
+  if (growth <= 0.001f) return;
+
+  int max_depth = 0;
+  for (const auto& s : segs)
+    max_depth = std::max(max_depth, s.depth);
+  const float depth_span = static_cast<float>(max_depth + 1);
+
+  // Effective length scale and origin per segment (wave grow by depth)
+  std::vector<float> len_scale(segs.size(), 0.0f);
+  std::vector<float> ox(segs.size()), oy(segs.size()), oz(segs.size());
+
+  for (size_t i = 0; i < segs.size(); ++i) {
+    const Segment& s = segs[i];
+    float start = s.depth / depth_span;
+    float end   = (s.depth + 1) / depth_span;
+    float local = 0.0f;
+    if (growth <= start) local = 0.0f;
+    else if (growth >= end) local = 1.0f;
+    else {
+      float t = (growth - start) / (end - start);
+      // smoothstep
+      local = t * t * (3.0f - 2.0f * t);
+    }
+    len_scale[i] = local;
+
+    if (s.parent >= 0 && s.parent < static_cast<int>(segs.size())) {
+      const Segment& p = segs[static_cast<size_t>(s.parent)];
+      float ps = len_scale[static_cast<size_t>(s.parent)];
+      ox[i] = ox[static_cast<size_t>(s.parent)] + p.dx * p.length * ps;
+      oy[i] = oy[static_cast<size_t>(s.parent)] + p.dy * p.length * ps;
+      oz[i] = oz[static_cast<size_t>(s.parent)] + p.dz * p.length * ps;
+    } else {
+      ox[i] = s.ox;
+      oy[i] = s.oy;
+      oz[i] = s.oz;
+    }
+  }
 
   struct Vertex {
     float x, y, z;
@@ -207,7 +246,12 @@ void TreeMesh::build(const std::vector<Segment>& segs,
   std::vector<Vertex> verts;
   std::vector<unsigned> indices;
 
-  auto add_cylinder = [&](const Segment& s) {
+  auto add_cylinder = [&](const Segment& s, float origin_x, float origin_y, float origin_z,
+                          float scale) {
+    if (scale < 0.02f) return;
+    float len = s.length * scale;
+    float r0 = s.radius0 * scale;
+    float r1 = s.radius1 * scale;
     float hx = s.dx, hy = s.dy, hz = s.dz;
     float rx, ry, rz;
     if (std::fabs(hy) < 0.9f) { rx = hz; ry = 0.0f; rz = -hx; }
@@ -224,22 +268,22 @@ void TreeMesh::build(const std::vector<Segment>& segs,
       float c0 = std::cos(a0), s0 = std::sin(a0);
       float c1 = std::cos(a1), s1 = std::sin(a1);
 
-      float bx0 = s.ox + (rx * c0 + ux * s0) * s.radius0;
-      float by0 = s.oy + (ry * c0 + uy * s0) * s.radius0;
-      float bz0 = s.oz + (rz * c0 + uz * s0) * s.radius0;
-      float bx1 = s.ox + (rx * c1 + ux * s1) * s.radius0;
-      float by1 = s.oy + (ry * c1 + uy * s1) * s.radius0;
-      float bz1 = s.oz + (rz * c1 + uz * s1) * s.radius0;
+      float bx0 = origin_x + (rx * c0 + ux * s0) * r0;
+      float by0 = origin_y + (ry * c0 + uy * s0) * r0;
+      float bz0 = origin_z + (rz * c0 + uz * s0) * r0;
+      float bx1 = origin_x + (rx * c1 + ux * s1) * r0;
+      float by1 = origin_y + (ry * c1 + uy * s1) * r0;
+      float bz1 = origin_z + (rz * c1 + uz * s1) * r0;
 
-      float tx = s.ox + hx * s.length;
-      float ty = s.oy + hy * s.length;
-      float tz = s.oz + hz * s.length;
-      float tx0 = tx + (rx * c0 + ux * s0) * s.radius1;
-      float ty0 = ty + (ry * c0 + uy * s0) * s.radius1;
-      float tz0 = tz + (rz * c0 + uz * s0) * s.radius1;
-      float tx1 = tx + (rx * c1 + ux * s1) * s.radius1;
-      float ty1 = ty + (ry * c1 + uy * s1) * s.radius1;
-      float tz1 = tz + (rz * c1 + uz * s1) * s.radius1;
+      float tip_x = origin_x + hx * len;
+      float tip_y = origin_y + hy * len;
+      float tip_z = origin_z + hz * len;
+      float tx0 = tip_x + (rx * c0 + ux * s0) * r1;
+      float ty0 = tip_y + (ry * c0 + uy * s0) * r1;
+      float tz0 = tip_z + (rz * c0 + uz * s0) * r1;
+      float tx1 = tip_x + (rx * c1 + ux * s1) * r1;
+      float ty1 = tip_y + (ry * c1 + uy * s1) * r1;
+      float tz1 = tip_z + (rz * c1 + uz * s1) * r1;
 
       float nx0 = rx * c0 + ux * s0, ny0 = ry * c0 + uy * s0, nz0 = rz * c0 + uz * s0;
       float nx1 = rx * c1 + ux * s1, ny1 = ry * c1 + uy * s1, nz1 = rz * c1 + uz * s1;
@@ -258,8 +302,8 @@ void TreeMesh::build(const std::vector<Segment>& segs,
     }
   };
 
-  for (const auto& s : segs)
-    add_cylinder(s);
+  for (size_t i = 0; i < segs.size(); ++i)
+    add_cylinder(segs[i], ox[i], oy[i], oz[i], len_scale[i]);
 
   index_count = static_cast<int>(indices.size());
   if (index_count == 0) return;
@@ -298,6 +342,25 @@ void TreeMesh::draw() const {
   gl::BindVertexArray(vao);
   gl::DrawElements(GL_TRIANGLES, index_count, GL_UNSIGNED_INT, nullptr);
   gl::BindVertexArray(0);
+}
+
+void GrowingTree::update(float dt) {
+  if (finished) return;
+  growth += grow_speed * dt;
+  if (growth >= 1.0f) {
+    growth = 1.0f;
+    finished = true;
+  }
+  // Rebuild a few times per growth for smooth wave (bucket by 1/24)
+  int bucket = static_cast<int>(growth * 24.0f);
+  if (bucket != last_built_bucket || finished) {
+    last_built_bucket = bucket;
+    rebuild_mesh();
+  }
+}
+
+void GrowingTree::rebuild_mesh() {
+  mesh.build(segments, r, g, b, growth, 6);
 }
 
 } // namespace axioth

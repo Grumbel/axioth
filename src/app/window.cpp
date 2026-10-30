@@ -125,6 +125,15 @@ void Window::poll_events() {
           m_mouse_captured = !m_mouse_captured;
           SDL_SetWindowRelativeMouseMode(m_window, m_mouse_captured);
         }
+        if (event.key.scancode == SDL_SCANCODE_E ||
+            event.key.scancode == SDL_SCANCODE_F) {
+          m_plant_edge = true;
+        }
+        break;
+
+      case SDL_EVENT_MOUSE_BUTTON_DOWN:
+        if (event.button.button == SDL_BUTTON_LEFT)
+          m_plant_edge = true;
         break;
 
       case SDL_EVENT_MOUSE_MOTION:
@@ -149,6 +158,8 @@ InputState Window::sample_input(float dt) {
   InputState in;
   in.mouse_captured = m_mouse_captured;
   in.quit = !m_open;
+  in.plant = m_plant_edge;
+  m_plant_edge = false;
 
   // Keyboard
   if (key_down(SDL_SCANCODE_W) || key_down(SDL_SCANCODE_UP))    in.move_z += 1.0f;
@@ -189,6 +200,12 @@ InputState Window::sample_input(float dt) {
 
     if (SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_START))
       in.quit = true;
+
+    // West button (X / Square) – plant (edge)
+    bool plant_btn = SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_WEST);
+    if (plant_btn && !m_plant_held)
+      in.plant = true;
+    m_plant_held = plant_btn;
   }
 
   float mlen = std::sqrt(in.move_x*in.move_x + in.move_y*in.move_y + in.move_z*in.move_z);

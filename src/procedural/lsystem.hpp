@@ -19,8 +19,6 @@ struct Segment {
 
 struct LSystemParams {
   std::string axiom = "F";
-  // Production for 'F' only for now; other symbols pass through.
-  // Include + - & ^ \ / [ ] for full 3D branching.
   std::string rule_F = "F[+F]F[-F]F";
   int   iterations = 3;
   float angle_deg  = 25.0f;
@@ -28,17 +26,15 @@ struct LSystemParams {
   float length_falloff = 0.75f;
   float radius     = 0.18f;
   float radius_falloff = 0.65f;
-  // Optional secondary rule for variation
-  std::string rule_X; // if non-empty, X is rewritten too; axiom may use X
+  std::string rule_X;
 };
 
-// Preset “species” for visual variety
 enum class TreeSpecies {
-  Classic,      // planar-ish F[+F]F[-F]F
-  Bushy,        // more branches, wider angle
-  TallSpire,    // fewer side branches, steeper
-  Twisted,      // uses roll in the rule
-  Fern,         // asymmetric
+  Classic,
+  Bushy,
+  TallSpire,
+  Twisted,
+  Fern,
   Count
 };
 
@@ -53,11 +49,28 @@ struct TreeMesh {
   unsigned ebo = 0;
   int index_count = 0;
 
+  // growth in [0,1]: branches appear by depth and lengthen (wave grow).
   void build(const std::vector<Segment>& segs,
              float r, float g, float b,
+             float growth = 1.0f,
              int sides = 6);
   void destroy();
   void draw() const;
+};
+
+// A tree that can grow over time after placement.
+struct GrowingTree {
+  std::vector<Segment> segments;
+  TreeMesh mesh;
+  float growth = 0.0f;       // 0..1
+  float grow_speed = 0.35f;  // units per second
+  float r = 0.3f, g = 0.5f, b = 0.4f;
+  bool finished = false;
+  int last_built_bucket = -1; // rebuild when growth crosses buckets
+
+  void update(float dt);
+  void rebuild_mesh();
+  void draw() const { mesh.draw(); }
 };
 
 } // namespace axioth

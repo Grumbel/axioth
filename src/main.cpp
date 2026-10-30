@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright 2025 Ingo Ruhnke <grumbel@gmail.com>
 //
-// Phase 1 continued: lit landscape + first L-system trees on the heightmap.
+// Place trees with E / F / LMB / gamepad X – they wave-grow from the ground.
 
 #include "app/window.hpp"
 #include "render/camera.hpp"
@@ -9,6 +9,7 @@
 #include "render/shader.hpp"
 #include "world/heightmap.hpp"
 #include "world/biome_grid.hpp"
+#include "world/ray_heightmap.hpp"
 #include "procedural/lsystem.hpp"
 
 #include <SDL3/SDL.h>
@@ -29,7 +30,7 @@ out vec3 v_world_pos;
 void main() {
   v_color = a_color;
   v_normal = a_normal;
-  v_world_pos = a_pos; // landscape & trees are already in world space
+  v_world_pos = a_pos;
   gl_Position = u_mvp * vec4(a_pos, 1.0);
 }
 )";
@@ -46,7 +47,6 @@ out vec4 frag_color;
 void main() {
   vec3 n = normalize(v_normal);
   float ndotl = max(dot(n, normalize(-u_light_dir)), 0.0);
-  // Soft wrap lighting for a slightly more CGI / less harsh look
   float wrap = ndotl * 0.7 + 0.3;
   vec3 lit = v_color * (u_ambient + u_light_color * wrap);
   frag_color = vec4(lit, 1.0);
@@ -58,7 +58,7 @@ int main(int argc, char* argv[]) {
   (void)argv;
 
   try {
-    axioth::Window window("Axioth – biomes + trees", 1280, 720);
+    axioth::Window window("Axioth – plant trees (E / LMB)", 1280, 720);
 
     if (!axioth::gl::load()) {
       throw std::runtime_error("Failed to load required OpenGL functions");
@@ -78,8 +78,6 @@ int main(int argc, char* argv[]) {
     }
 
     axioth::Heightmap map = axioth::Heightmap::generate_sentinel_like(48, 2026);
-
-    // L-system-inspired biome fields: branching maze regions + Sierpiński mask
     axioth::BiomeGrid biomes;
     biomes.resize(map.size_x, map.size_z);
     biomes.fill_branching_maze(2026u, 0);
@@ -87,12 +85,6 @@ int main(int argc, char* argv[]) {
 
     axioth::HeightmapMesh land_mesh;
     land_mesh.build(map, &biomes);
-
-    // Diverse L-system trees (multiple species + colours)
-    struct PlacedTree {
-      axioth::TreeMesh mesh;
-    };
-    std::vector<PlacedTree> trees;
 
     static const axioth::TreeSpecies species_cycle[] = {
       axioth::TreeSpecies::Classic,
@@ -109,30 +101,47 @@ int main(int argc, char* argv[]) {
       {0.30f, 0.52f, 0.28f},
     };
 
-    int planted = 0;
-    for (int z = 3; z < map.size_z - 3 && planted < 18; z += 4) {
-      for (int x = 3; x < map.size_x - 3 && planted < 18; x += 4) {
-        int h = map.height_at(x, z);
-        if (h < 2) continue;
-        float wx = (x + 0.5f) * map.cell_size;
-        float wy = map.world_height_at(x, z);
-        float wz = (z + 0.5f) * map.cell_size;
+    std::vector<axioth::GrowingTree> trees;
+    int plant_count = 0;
 
-        int si = planted % 5;
-        auto species = species_cycle[si];
-        auto p = axioth::params_for_species(species, static_cast<unsigned>(x * 17 + z * 31 + planted));
-        auto segs = axioth::derive_tree(p, wx, wy, wz);
-        PlacedTree t;
-        float tint = 0.85f + 0.2f * ((x + z) % 5) / 4.0f;
-        t.mesh.build(segs,
-                     species_colors[si][0] * tint,
-                     species_colors[si][1] * tint,
-                     species_colors[si][2] * tint, 6);
-        trees.push_back(std::move(t));
-        ++planted;
+    auto plant_at = [&](float wx, float wy, float wz) {
+      int si = plant_count % 5;
+      auto species = species_cycle[si];
+      auto p = axioth::params_for_species(
+          species, static_cast<unsigned>(plant_count * 97 + 13));
+      axioth::GrowingTree gt;
+      gt.segments = axioth::derive_tree(p, wx, wy, wz);
+      gt.r = species_colors[si][0];
+      gt.g = species_colors[si][1];
+      gt.b = species_colors[si][2];
+      gt.growth = 0.0f;
+      gt.grow_speed = 0.45f;
+      gt.finished = false;
+      gt.last_built_bucket = -1;
+      gt.rebuild_mesh();
+      trees.push_back(std::move(gt));
+      ++plant_count;
+      std::cout << "Planted tree #" << plant_count
+                << " at (" << wx << ", " << wy << ", " << wz << ")\n";
+    };
+
+    // A few starter trees already grown
+    {
+      int planted = 0;
+      for (int z = 6; z < map.size_z - 6 && planted < 5; z += 8) {
+        for (int x = 6; x < map.size_x - 6 && planted < 5; x += 8) {
+          if (map.height_at(x, z) < 2) continue;
+          float wx = (x + 0.5f) * map.cell_size;
+          float wy = map.world_height_at(x, z);
+          float wz = (z + 0.5f) * map.cell_size;
+          plant_at(wx, wy, wz);
+          trees.back().growth = 1.0f;
+          trees.back().finished = true;
+          trees.back().rebuild_mesh();
+          ++planted;
+        }
       }
     }
-    std::cout << "Planted " << planted << " L-system trees (5 species)\n";
 
     axioth::Camera camera;
     const float world_size = map.size_x * map.cell_size;
@@ -143,10 +152,11 @@ int main(int argc, char* argv[]) {
     camera.pitch = -25.0f;
     camera.update_vectors();
 
-    std::cout << "Controls (FPS):\n"
+    std::cout << "Controls:\n"
               << "  WASD / arrows – move, Space – up, Ctrl/C – down\n"
               << "  Mouse (TAB) – look\n"
-              << "  Gamepad: L-stick move, R-stick look, A/RT up, B/LT down\n"
+              << "  E / F / Left mouse / Gamepad X – plant tree at look point\n"
+              << "  Tree grows in a wave from the ground\n"
               << "  ESC / Start – quit\n";
 
     using clock = std::chrono::steady_clock;
@@ -163,6 +173,21 @@ int main(int argc, char* argv[]) {
       axioth::InputState in = window.sample_input(dt);
       if (in.quit) break;
       camera.apply_input(in, dt);
+
+      if (in.plant) {
+        axioth::RayHit hit = axioth::raycast_heightmap(
+            map,
+            camera.pos_x, camera.pos_y, camera.pos_z,
+            camera.fwd_x, camera.fwd_y, camera.fwd_z);
+        if (hit.hit) {
+          plant_at(hit.x, hit.y, hit.z);
+        } else {
+          std::cout << "No ground under the crosshair\n";
+        }
+      }
+
+      for (auto& t : trees)
+        t.update(dt);
 
       axioth::gl::Viewport(0, 0, window.width(), window.height());
       axioth::gl::ClearColor(0.015f, 0.02f, 0.06f, 1.0f);
@@ -183,14 +208,13 @@ int main(int argc, char* argv[]) {
 
       shader.use();
       shader.set_mat4("u_mvp", mvp);
-      // Soft key light from upper-right, classic CGI mood
       shader.set_vec3("u_light_dir", 0.35f, -0.85f, 0.25f);
       shader.set_vec3("u_ambient", 0.18f, 0.20f, 0.28f);
       shader.set_vec3("u_light_color", 0.95f, 0.92f, 0.85f);
 
       land_mesh.draw();
       for (auto& t : trees)
-        t.mesh.draw();
+        t.draw();
 
       window.swap();
     }

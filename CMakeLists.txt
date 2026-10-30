@@ -28,8 +28,11 @@ add_executable(axioth
   src/world/heightmap.hpp
   src/world/biome_grid.cpp
   src/world/biome_grid.hpp
+  src/world/ray_heightmap.cpp
+  src/world/ray_heightmap.hpp
   src/procedural/lsystem.cpp
   src/procedural/lsystem.hpp
+  src/procedural/metaballs.hpp
 )
 
 target_include_directories(axioth PRIVATE
