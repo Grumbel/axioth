@@ -7,14 +7,13 @@
 
 namespace axioth {
 
-// Discrete height samples. Mesh is a *terraced tile grid*: flat top per cell,
-// vertical sides where heights differ — coarse, clearly visible tiles
-// (Sentinel / Populous style), not a smooth continuous surface.
+// Continuous heightmap (shared corner heights → sloping quads).
+// Coarse cells + flat shading so tiles read clearly — not cubes, not smooth-shaded.
 struct Heightmap {
   int size_x = 0;
   int size_z = 0;
-  float cell_size = 4.0f;    // coarse tiles
-  float height_scale = 2.0f; // taller steps so terraces read
+  float cell_size = 4.0f;
+  float height_scale = 2.0f;
   std::vector<int> heights;
 
   int height_at(int x, int z) const {
@@ -22,16 +21,11 @@ struct Heightmap {
     return heights[static_cast<size_t>(z * size_x + x)];
   }
 
+  float corner_height(int cx, int cz) const;
   float world_height_at(int x, int z) const {
     return height_at(x, z) * height_scale;
   }
-
-  // World-space height at continuous xz (snaps to cell — discrete tiles).
-  float height_at_world(float wx, float wz) const {
-    int cx = static_cast<int>(wx / cell_size);
-    int cz = static_cast<int>(wz / cell_size);
-    return world_height_at(cx, cz);
-  }
+  float height_at_world(float wx, float wz) const;
 
   static Heightmap generate_sentinel_like(int size, unsigned seed = 42);
 };

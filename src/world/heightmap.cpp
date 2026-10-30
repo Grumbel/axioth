@@ -17,41 +17,62 @@ namespace {
     h = (h ^ (h >> 13)) * 1274126177u;
     return h ^ (h >> 16);
   }
-
   float hash01(unsigned x, unsigned z, unsigned seed) {
     return (hash_u(x, z, seed) & 0xFFFFFFu) / static_cast<float>(0xFFFFFFu);
   }
-
-  void cross(float ax, float ay, float az,
-             float bx, float by, float bz,
+  void cross(float ax, float ay, float az, float bx, float by, float bz,
              float& ox, float& oy, float& oz) {
-    ox = ay * bz - az * by;
-    oy = az * bx - ax * bz;
-    oz = ax * by - ay * bx;
+    ox = ay*bz - az*by; oy = az*bx - ax*bz; oz = ax*by - ay*bx;
   }
-
   void normalize(float& x, float& y, float& z) {
     float len = std::sqrt(x*x + y*y + z*z);
     if (len > 1e-8f) { x /= len; y /= len; z /= len; }
   }
 }
 
+float Heightmap::corner_height(int cx, int cz) const {
+  float sum = 0.0f;
+  int n = 0;
+  auto acc = [&](int x, int z) {
+    if (x >= 0 && z >= 0 && x < size_x && z < size_z) {
+      sum += static_cast<float>(height_at(x, z));
+      ++n;
+    }
+  };
+  acc(cx - 1, cz - 1); acc(cx, cz - 1); acc(cx - 1, cz); acc(cx, cz);
+  if (n == 0) return 0.0f;
+  return (sum / static_cast<float>(n)) * height_scale;
+}
+
+float Heightmap::height_at_world(float wx, float wz) const {
+  float gx = wx / cell_size;
+  float gz = wz / cell_size;
+  int x0 = static_cast<int>(std::floor(gx));
+  int z0 = static_cast<int>(std::floor(gz));
+  float tx = gx - x0;
+  float tz = gz - z0;
+  float h00 = corner_height(x0, z0);
+  float h10 = corner_height(x0 + 1, z0);
+  float h01 = corner_height(x0, z0 + 1);
+  float h11 = corner_height(x0 + 1, z0 + 1);
+  float h0 = h00 + (h10 - h00) * tx;
+  float h1 = h01 + (h11 - h01) * tx;
+  return h0 + (h1 - h0) * tz;
+}
+
 Heightmap Heightmap::generate_sentinel_like(int size, unsigned seed) {
   Heightmap map;
   map.size_x = size;
   map.size_z = size;
-  map.cell_size = 4.0f;     // coarse visible tiles
-  map.height_scale = 2.0f;  // clear vertical steps
+  map.cell_size = 4.0f;
+  map.height_scale = 2.0f;
   map.heights.resize(static_cast<size_t>(size * size), 0);
 
   for (int z = 0; z < size; ++z) {
     for (int x = 0; x < size; ++x) {
-      float n = 0.0f;
-      float amp = 1.0f;
-      float freq = 1.0f / 10.0f;
+      float n = 0.0f, amp = 1.0f, freq = 1.0f / 10.0f;
       for (int o = 0; o < 4; ++o) {
-        float fx = x * freq;
-        float fz = z * freq;
+        float fx = x * freq, fz = z * freq;
         int ix = static_cast<int>(std::floor(fx));
         int iz = static_cast<int>(std::floor(fz));
         float tx = fx - ix, tz = fz - iz;
@@ -80,8 +101,7 @@ Heightmap Heightmap::generate_sentinel_like(int size, unsigned seed) {
 void HeightmapMesh::build(const Heightmap& map, const BiomeGrid* biomes) {
   destroy();
 
-  // Terraced tiles: flat top per cell + vertical walls between different heights.
-  // Small gap / edge darkening so the grid reads clearly.
+  // Continuous sloping quads, FLAT shaded (unique verts + face normal per tri).
   struct Vertex {
     float x, y, z;
     float nx, ny, nz;
@@ -92,93 +112,68 @@ void HeightmapMesh::build(const Heightmap& map, const BiomeGrid* biomes) {
   std::vector<unsigned> indices;
 
   const float cs = map.cell_size;
-  const float hs = map.height_scale;
   const float max_h = 7.0f;
-  // Inset top slightly so tile edges form a visible groove
-  const float inset = cs * 0.04f;
+  const int vx = map.size_x + 1;
+  const int vz = map.size_z + 1;
 
-  auto color_for_cell = [&](int x, int z, int h, float& r, float& g, float& b) {
-    if (biomes && biomes->size_x == map.size_x && biomes->size_z == map.size_z) {
+  // Corner positions
+  std::vector<float> cy(static_cast<size_t>(vx * vz));
+  for (int cz = 0; cz < vz; ++cz)
+    for (int cx = 0; cx < vx; ++cx)
+      cy[static_cast<size_t>(cz * vx + cx)] = map.corner_height(cx, cz);
+
+  auto cell_color = [&](int x, int z, float& r, float& g, float& b) {
+    int h = map.height_at(x, z);
+    if (biomes && biomes->size_x == map.size_x && biomes->size_z == map.size_z)
       BiomeGrid::color_for(biomes->at(x, z), h / max_h, r, g, b);
-    } else {
+    else {
       float shade = 0.55f + h * 0.05f;
       bool light = ((x + z) & 1) == 0;
       if (light) { r = 0.16f*shade; g = 0.58f*shade; b = 0.68f*shade; }
       else       { r = 0.07f*shade; g = 0.22f*shade; b = 0.32f*shade; }
     }
-    // Stronger residual chequer so tiles read even within a biome
+    // Strong chequer so tiles stay visible under flat shading
     bool light = ((x + z) & 1) == 0;
-    float ch = light ? 1.08f : 0.90f;
+    float ch = light ? 1.12f : 0.88f;
     r *= ch; g *= ch; b *= ch;
-  };
-
-  auto add_quad = [&](float x0, float y0, float z0,
-                      float x1, float y1, float z1,
-                      float x2, float y2, float z2,
-                      float x3, float y3, float z3,
-                      float r, float g, float b) {
-    float e1x = x1-x0, e1y = y1-y0, e1z = z1-z0;
-    float e2x = x2-x0, e2y = y2-y0, e2z = z2-z0;
-    float nx, ny, nz;
-    cross(e1x, e1y, e1z, e2x, e2y, e2z, nx, ny, nz);
-    normalize(nx, ny, nz);
-    unsigned base = static_cast<unsigned>(verts.size());
-    verts.push_back({x0,y0,z0, nx,ny,nz, r,g,b});
-    verts.push_back({x1,y1,z1, nx,ny,nz, r,g,b});
-    verts.push_back({x2,y2,z2, nx,ny,nz, r,g,b});
-    verts.push_back({x3,y3,z3, nx,ny,nz, r,g,b});
-    indices.push_back(base+0); indices.push_back(base+1); indices.push_back(base+2);
-    indices.push_back(base+0); indices.push_back(base+2); indices.push_back(base+3);
   };
 
   for (int z = 0; z < map.size_z; ++z) {
     for (int x = 0; x < map.size_x; ++x) {
-      int h = map.height_at(x, z);
-      float y = h * hs;
-      float x0 = x * cs + inset;
-      float z0 = z * cs + inset;
-      float x1 = (x + 1) * cs - inset;
-      float z1 = (z + 1) * cs - inset;
-      // Full footprint for walls (no inset) so sides meet neighbours
-      float fx0 = x * cs, fz0 = z * cs;
-      float fx1 = (x + 1) * cs, fz1 = (z + 1) * cs;
-
       float r, g, b;
-      color_for_cell(x, z, h, r, g, b);
+      cell_color(x, z, r, g, b);
 
-      // Flat top
-      add_quad(x0, y, z0,  x1, y, z0,  x1, y, z1,  x0, y, z1,  r, g, b);
+      float x0 = x * cs, z0 = z * cs;
+      float x1 = x0 + cs, z1 = z0 + cs;
+      float y00 = cy[static_cast<size_t>(z * vx + x)];
+      float y10 = cy[static_cast<size_t>(z * vx + (x + 1))];
+      float y11 = cy[static_cast<size_t>((z + 1) * vx + (x + 1))];
+      float y01 = cy[static_cast<size_t>((z + 1) * vx + x)];
 
-      // Edge rim (dark strip between inset top and full cell) — makes grid pop
-      float er = r * 0.45f, eg = g * 0.45f, eb = b * 0.5f;
-      // -Z rim
-      add_quad(fx0, y, fz0,  fx1, y, fz0,  x1, y, z0,  x0, y, z0,  er, eg, eb);
-      // +Z rim
-      add_quad(fx1, y, fz1,  fx0, y, fz1,  x0, y, z1,  x1, y, z1,  er, eg, eb);
-      // -X rim
-      add_quad(fx0, y, fz1,  fx0, y, fz0,  x0, y, z0,  x0, y, z1,  er, eg, eb);
-      // +X rim
-      add_quad(fx1, y, fz0,  fx1, y, fz1,  x1, y, z1,  x1, y, z0,  er, eg, eb);
-
-      // Vertical sides where we are higher than the neighbour
-      float sr = r * 0.65f, sg = g * 0.65f, sb = b * 0.65f;
-
-      auto side = [&](int nx, int nz,
-                     float ax, float az, float bx, float bz) {
-        int nh = map.height_at(nx, nz);
-        if (h <= nh) return;
-        float yb = nh * hs;
-        add_quad(ax, yb, az,  bx, yb, bz,  bx, y, bz,  ax, y, az,  sr, sg, sb);
+      auto emit_tri = [&](float ax, float ay, float az,
+                          float bx, float by, float bz,
+                          float cx, float cy, float cz) {
+        float e1x = bx-ax, e1y = by-ay, e1z = bz-az;
+        float e2x = cx-ax, e2y = cy-ay, e2z = cz-az;
+        float nx, ny, nz;
+        cross(e1x, e1y, e1z, e2x, e2y, e2z, nx, ny, nz);
+        normalize(nx, ny, nz);
+        unsigned base = static_cast<unsigned>(verts.size());
+        verts.push_back({ax, ay, az, nx, ny, nz, r, g, b});
+        verts.push_back({bx, by, bz, nx, ny, nz, r, g, b});
+        verts.push_back({cx, cy, cz, nx, ny, nz, r, g, b});
+        indices.push_back(base+0);
+        indices.push_back(base+1);
+        indices.push_back(base+2);
       };
-      side(x, z - 1, fx1, fz0, fx0, fz0); // -Z
-      side(x, z + 1, fx0, fz1, fx1, fz1); // +Z
-      side(x - 1, z, fx0, fz0, fx0, fz1); // -X
-      side(x + 1, z, fx1, fz1, fx1, fz0); // +X
+
+      // Two flat-shaded triangles for the cell quad
+      emit_tri(x0, y00, z0,  x1, y10, z0,  x1, y11, z1);
+      emit_tri(x0, y00, z0,  x1, y11, z1,  x0, y01, z1);
     }
   }
 
   index_count = static_cast<int>(indices.size());
-
   gl::GenVertexArrays(1, &vao);
   gl::GenBuffers(1, &vbo);
   gl::GenBuffers(1, &ebo);

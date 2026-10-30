@@ -161,34 +161,54 @@ std::vector<Segment> derive_tree(const LSystemParams& params,
 
   const float ang = to_rad(params.angle_deg);
 
+  // Deterministic RNG from root position → unique bends per plant
+  unsigned rng = static_cast<unsigned>(
+      std::fabs(root_x) * 73856093u +
+      std::fabs(root_y) * 19349663u +
+      std::fabs(root_z) * 83492791u + 0x9e3779b9u);
+  auto rand01 = [&]() {
+    rng ^= rng << 13; rng ^= rng >> 17; rng ^= rng << 5;
+    return (rng & 0xFFFFu) / 65535.0f;
+  };
+  auto rand_signed = [&]() { return rand01() * 2.0f - 1.0f; };
+
   for (char c : current) {
     switch (c) {
       case 'F': {
+        // Random bend before drawing this segment (organic sway)
+        float bend = to_rad(4.0f + rand01() * 14.0f); // 4–18°
+        yaw(t,   bend * rand_signed());
+        pitch(t, bend * rand_signed() * 0.7f);
+        roll(t,  bend * rand_signed() * 0.4f);
+
+        float len_jit = 0.7f + rand01() * 0.55f;  // length scatter
+        float rad_jit = 0.85f + rand01() * 0.3f;
+
         Segment s;
         s.ox = t.x; s.oy = t.y; s.oz = t.z;
         s.dx = t.hx; s.dy = t.hy; s.dz = t.hz;
-        s.length = t.length;
-        s.radius0 = t.radius;
-        s.radius1 = t.radius * params.radius_falloff;
+        s.length = t.length * len_jit;
+        s.radius0 = t.radius * rad_jit;
+        s.radius1 = t.radius * params.radius_falloff * rad_jit;
         s.depth = t.depth;
         s.parent = t.parent;
         int my_idx = static_cast<int>(segs.size());
         segs.push_back(s);
-        t.x += t.hx * t.length;
-        t.y += t.hy * t.length;
-        t.z += t.hz * t.length;
-        t.length *= params.length_falloff;
+        t.x += t.hx * s.length;
+        t.y += t.hy * s.length;
+        t.z += t.hz * s.length;
+        t.length *= params.length_falloff * (0.9f + rand01() * 0.2f);
         t.radius *= params.radius_falloff;
         t.depth += 1;
         t.parent = my_idx;
         break;
       }
-      case '+': yaw(t,  ang); break;
-      case '-': yaw(t, -ang); break;
-      case '&': pitch(t,  ang); break;
-      case '^': pitch(t, -ang); break;
-      case '\\': roll(t,  ang); break;
-      case '/': roll(t, -ang); break;
+      case '+': yaw(t,  ang * (0.75f + rand01() * 0.5f)); break;
+      case '-': yaw(t, -ang * (0.75f + rand01() * 0.5f)); break;
+      case '&': pitch(t,  ang * (0.75f + rand01() * 0.5f)); break;
+      case '^': pitch(t, -ang * (0.75f + rand01() * 0.5f)); break;
+      case '\\': roll(t,  ang * (0.7f + rand01() * 0.6f)); break;
+      case '/': roll(t, -ang * (0.7f + rand01() * 0.6f)); break;
       case '|': yaw(t, kPi); break;
       case '[': stk.push(t); break;
       case ']':
