@@ -163,23 +163,76 @@ int main(int argc, char* argv[]) {
       }
     }
 
-    // A few blocky CGI robots on the landscape
-    std::vector<axioth::PrimMesh> robots;
+    // World props: robots, Tron tanks, tunnels, towers, crystals, portals
+    std::vector<axioth::PrimMesh> props;
     {
-      int n = 0;
-      for (int z = 8; z < map.size_z - 8 && n < 4; z += 10) {
-        for (int x = 8; x < map.size_x - 8 && n < 4; x += 10) {
-          if (map.height_at(x, z) < 1) continue;
+      int n_robot = 0, n_tank = 0, n_tower = 0, n_crystal = 0;
+      for (int z = 4; z < map.size_z - 4; z += 6) {
+        for (int x = 4; x < map.size_x - 4; x += 6) {
+          int h = map.height_at(x, z);
           float wx = (x + 0.5f) * map.cell_size;
           float wy = map.world_height_at(x, z);
           float wz = (z + 0.5f) * map.cell_size;
-          float scale = 0.9f + (n % 3) * 0.25f;
-          robots.push_back(axioth::PrimMesh::robot(wx, wy, wz, scale,
-              0.65f + n*0.05f, 0.68f, 0.72f));
-          ++n;
+          int key = (x * 13 + z * 7) % 11;
+
+          if (key == 0 && h >= 1 && n_robot < 6) {
+            float sc = 0.85f + (n_robot % 3) * 0.3f;
+            props.push_back(axioth::PrimMesh::robot(wx, wy, wz, sc,
+                0.6f + 0.05f*n_robot, 0.65f, 0.7f));
+            ++n_robot;
+          } else if (key == 1 && h >= 2 && n_tank < 5) {
+            float yaw = static_cast<float>((x * 30 + z * 17) % 360);
+            props.push_back(axioth::PrimMesh::tank(wx, wy, wz, yaw, 1.0f + (n_tank%2)*0.3f));
+            ++n_tank;
+          } else if (key == 2 && h >= 3 && n_tower < 5) {
+            props.push_back(axioth::PrimMesh::beacon_tower(wx, wy, wz, 8.0f + (n_tower%3)*4.0f));
+            ++n_tower;
+          } else if (key == 3 && h >= 2 && n_crystal < 8) {
+            props.push_back(axioth::PrimMesh::crystal(wx, wy + 1.5f, wz, 0.8f + (n_crystal%4)*0.35f));
+            ++n_crystal;
+          }
         }
       }
-      std::cout << "Placed " << n << " geometric robots\n";
+
+      // Tunnel corridor across the map (elevated archway)
+      {
+        float ty = 6.0f;
+        float tz = map.size_z * map.cell_size * 0.35f;
+        for (int i = 0; i < 10; ++i) {
+          float tx = 8.0f + i * 7.0f;
+          props.push_back(axioth::PrimMesh::tunnel_segment(tx, ty, tz, 6.5f, 3.2f, 0.0f));
+        }
+        // branch tunnel
+        float bx = map.size_x * map.cell_size * 0.55f;
+        for (int i = 0; i < 6; ++i) {
+          float bz = 12.0f + i * 7.0f;
+          props.push_back(axioth::PrimMesh::tunnel_segment(bx, ty + 1.0f, bz, 6.5f, 2.8f, 90.0f));
+        }
+      }
+
+      // Portal rings floating
+      {
+        float cx = map.size_x * map.cell_size * 0.5f;
+        float cz = map.size_z * map.cell_size * 0.65f;
+        props.push_back(axioth::PrimMesh::portal_ring(cx, 12.0f, cz, 4.0f, 0.0f));
+        props.push_back(axioth::PrimMesh::portal_ring(cx + 20.0f, 16.0f, cz - 15.0f, 3.0f, 35.0f));
+      }
+
+      // Extra tanks in a formation
+      {
+        float fx = map.size_x * map.cell_size * 0.25f;
+        float fz = map.size_z * map.cell_size * 0.7f;
+        float fy = map.height_at_world(fx, fz);
+        for (int i = 0; i < 3; ++i) {
+          props.push_back(axioth::PrimMesh::tank(fx + i * 6.0f, fy, fz, 200.0f + i * 15.0f, 1.2f));
+        }
+      }
+
+      std::cout << "Props: robots=" << n_robot
+                << " tanks=" << n_tank
+                << " towers=" << n_tower
+                << " crystals=" << n_crystal
+                << " (+ tunnels & portals)\n";
     }
 
     axioth::Camera camera;
@@ -334,7 +387,7 @@ int main(int argc, char* argv[]) {
       land_mesh.draw();
       for (auto& t : trees)
         t.draw();
-      for (auto& rob : robots)
+      for (auto& rob : props)
         rob.draw();
       mmesh.draw();
 
@@ -342,7 +395,7 @@ int main(int argc, char* argv[]) {
     }
 
     for (auto& t : trees) t.mesh.destroy();
-    for (auto& rob : robots) rob.destroy();
+    for (auto& rob : props) rob.destroy();
     mmesh.destroy();
     land_mesh.destroy();
   } catch (const std::exception& e) {

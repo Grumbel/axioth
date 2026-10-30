@@ -1,23 +1,20 @@
 # TODO / Handoff
 
 ## Current tip
-Tree shake (R) + geometric robots. Continuous flat-shaded heightmap.
+Rich geometric world: Tron tanks, tunnels, towers, crystals, portals.
 
 **Base commit for this work line:** 3eceb58
 
-## Features
-- Continuous heightmap, flat shaded, coarse tiles
-- Plant trees with wave growth; random branch bends
-- **R** shakes nearest tree in view (decaying lateral sway)
-- Blocky CGI robots from box primitives
-- Metaballs, biomes, player point light
-
-## Controls
-- Plant: E / F / LMB / Gamepad X
-- Shake: R
-- FPS move / look
+## World props
+- Robots (blocky)
+- **Tron-style tanks** (hull, turret, barrel, treads, neon edge)
+- **Tunnel corridors** (arched segments + branch)
+- Beacon towers
+- Crystals (boxes + wedges)
+- Portal rings
+- MeshBuilder for composing primitives
 
 ## Next
-- ImGui, Tron tanks, tunnels
+- Moving tanks, ImGui, caves carved into heightmap
 
 Update after every meaningful step.
