@@ -1,0 +1,35 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright 2025 Ingo Ruhnke <grumbel@gmail.com>
+
+cmake_minimum_required(VERSION 3.20)
+project(axioth VERSION 0.1.0 LANGUAGES CXX)
+
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
+
+if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+  add_compile_options(-Wall -Wextra -Wpedantic -Werror=return-type)
+endif()
+
+find_package(SDL3 REQUIRED)
+
+add_executable(axioth
+  src/main.cpp
+  src/app/window.cpp
+  src/app/window.hpp
+  src/render/camera.cpp
+  src/render/camera.hpp
+  src/render/gl_loader.hpp
+)
+
+target_include_directories(axioth PRIVATE
+  ${CMAKE_CURRENT_SOURCE_DIR}/src
+)
+
+target_link_libraries(axioth PRIVATE
+  SDL3::SDL3
+)
+
+install(TARGETS axioth RUNTIME DESTINATION bin)

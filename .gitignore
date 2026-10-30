@@ -1,0 +1,22 @@
+# Build
+build/
+result
+*.o
+*.a
+*.so
+*.dylib
+
+# IDE / editor
+.vscode/
+.idea/
+*.swp
+*~
+.DS_Store
+
+# Nix
+.direnv/
+.envrc
+
+# Bundles & artifacts
+*.bundle
+artifacts/
