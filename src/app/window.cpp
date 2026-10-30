@@ -12,7 +12,6 @@ namespace axioth {
 namespace {
   float apply_deadzone(float v, float dead) {
     if (std::fabs(v) < dead) return 0.0f;
-    // Rescale so the usable range is 0..1 outside the deadzone
     float sign = v > 0.0f ? 1.0f : -1.0f;
     return sign * (std::fabs(v) - dead) / (1.0f - dead);
   }
@@ -25,7 +24,6 @@ Window::Window(const std::string& title, int width, int height)
     throw std::runtime_error(std::string("SDL_Init failed: ") + SDL_GetError());
   }
 
-  // Request OpenGL 3.3 core. Keep feature set modest for a future GLES2 path.
   SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3);
   SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 3);
   SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_CORE);
@@ -56,7 +54,7 @@ Window::Window(const std::string& title, int width, int height)
     throw std::runtime_error(std::string("SDL_GL_MakeCurrent failed: ") + SDL_GetError());
   }
 
-  SDL_GL_SetSwapInterval(1); // vsync
+  SDL_GL_SetSwapInterval(1);
 
   m_keyboard = SDL_GetKeyboardState(nullptr);
   open_controllers();
@@ -121,9 +119,8 @@ void Window::poll_events() {
         break;
 
       case SDL_EVENT_KEY_DOWN:
-        if (event.key.scancode == SDL_SCANCODE_ESCAPE) {
+        if (event.key.scancode == SDL_SCANCODE_ESCAPE)
           m_open = false;
-        }
         if (event.key.scancode == SDL_SCANCODE_TAB) {
           m_mouse_captured = !m_mouse_captured;
           SDL_SetWindowRelativeMouseMode(m_window, m_mouse_captured);
@@ -148,12 +145,12 @@ void Window::poll_events() {
   }
 }
 
-InputState Window::sample_input(float /*dt*/) {
+InputState Window::sample_input(float dt) {
   InputState in;
   in.mouse_captured = m_mouse_captured;
   in.quit = !m_open;
 
-  // --- Keyboard (digital) ---
+  // Keyboard
   if (key_down(SDL_SCANCODE_W) || key_down(SDL_SCANCODE_UP))    in.move_z += 1.0f;
   if (key_down(SDL_SCANCODE_S) || key_down(SDL_SCANCODE_DOWN))  in.move_z -= 1.0f;
   if (key_down(SDL_SCANCODE_D) || key_down(SDL_SCANCODE_RIGHT)) in.move_x += 1.0f;
@@ -162,61 +159,41 @@ InputState Window::sample_input(float /*dt*/) {
   if (key_down(SDL_SCANCODE_LCTRL) || key_down(SDL_SCANCODE_RCTRL) ||
       key_down(SDL_SCANCODE_C))                                 in.move_y -= 1.0f;
 
-  // --- Mouse look (when captured) ---
+  // Mouse → degrees this frame
   if (m_mouse_captured) {
-    in.look_x += m_mouse_dx;
-    in.look_y += m_mouse_dy;
+    in.look_x += m_mouse_dx * mouse_look_deg_per_pixel;
+    in.look_y += m_mouse_dy * mouse_look_deg_per_pixel;
   }
 
-  // --- GameController (standard FPS layout) ---
-  // Left stick: move XZ
-  // Right stick: look
-  // A / Cross or left stick click / triggers can be used later for actions
-  // Right shoulder / left shoulder or D-pad for vertical if desired
+  // Gamepad – stick look is degrees/sec * dt (frame-rate independent)
   for (SDL_Gamepad* pad : m_gamepads) {
     if (!pad) continue;
 
-    // Left stick → move
-    float lx = SDL_GetGamepadAxis(pad, SDL_GAMEPAD_AXIS_LEFTX) / 32767.0f;
-    float ly = SDL_GetGamepadAxis(pad, SDL_GAMEPAD_AXIS_LEFTY) / 32767.0f;
-    lx = apply_deadzone(lx, kStickDeadzone);
-    ly = apply_deadzone(ly, kStickDeadzone);
+    float lx = apply_deadzone(SDL_GetGamepadAxis(pad, SDL_GAMEPAD_AXIS_LEFTX) / 32767.0f, kStickDeadzone);
+    float ly = apply_deadzone(SDL_GetGamepadAxis(pad, SDL_GAMEPAD_AXIS_LEFTY) / 32767.0f, kStickDeadzone);
     in.move_x += lx;
-    in.move_z -= ly; // forward is negative Y on stick usually inverted for FPS
+    in.move_z -= ly;
 
-    // Right stick → look
-    float rx = SDL_GetGamepadAxis(pad, SDL_GAMEPAD_AXIS_RIGHTX) / 32767.0f;
-    float ry = SDL_GetGamepadAxis(pad, SDL_GAMEPAD_AXIS_RIGHTY) / 32767.0f;
-    rx = apply_deadzone(rx, kStickDeadzone);
-    ry = apply_deadzone(ry, kStickDeadzone);
-    // Scale stick look so it feels similar to mouse (tweakable)
-    const float stick_look_scale = 4.0f;
-    in.look_x += rx * stick_look_scale * 60.0f; // roughly degrees-ish per frame at 60 Hz
-    in.look_y += ry * stick_look_scale * 60.0f;
+    float rx = apply_deadzone(SDL_GetGamepadAxis(pad, SDL_GAMEPAD_AXIS_RIGHTX) / 32767.0f, kStickDeadzone);
+    float ry = apply_deadzone(SDL_GetGamepadAxis(pad, SDL_GAMEPAD_AXIS_RIGHTY) / 32767.0f, kStickDeadzone);
+    in.look_x += rx * stick_look_deg_per_sec * dt;
+    in.look_y += ry * stick_look_deg_per_sec * dt;
 
-    // Vertical: A / Cross = up, B / Circle = down (or triggers)
-    if (SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_SOUTH)) // A / Cross
-      in.move_y += 1.0f;
-    if (SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_EAST))  // B / Circle
-      in.move_y -= 1.0f;
+    if (SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_SOUTH)) in.move_y += 1.0f;
+    if (SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_EAST))  in.move_y -= 1.0f;
 
-    // Also allow triggers for vertical
     float lt = SDL_GetGamepadAxis(pad, SDL_GAMEPAD_AXIS_LEFT_TRIGGER) / 32767.0f;
     float rt = SDL_GetGamepadAxis(pad, SDL_GAMEPAD_AXIS_RIGHT_TRIGGER) / 32767.0f;
     if (lt > 0.2f) in.move_y -= lt;
     if (rt > 0.2f) in.move_y += rt;
 
-    // Start button also quits for convenience on pure controller
     if (SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_START))
       in.quit = true;
   }
 
-  // Clamp movement to unit length so diagonal is not faster
-  float mlen = std::sqrt(in.move_x * in.move_x + in.move_y * in.move_y + in.move_z * in.move_z);
+  float mlen = std::sqrt(in.move_x*in.move_x + in.move_y*in.move_y + in.move_z*in.move_z);
   if (mlen > 1.0f) {
-    in.move_x /= mlen;
-    in.move_y /= mlen;
-    in.move_z /= mlen;
+    in.move_x /= mlen; in.move_y /= mlen; in.move_z /= mlen;
   }
 
   return in;

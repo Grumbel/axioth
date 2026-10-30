@@ -9,15 +9,14 @@
 namespace axioth {
 
 // Aggregated input for FPS-style control (keyboard + mouse + gamepad).
+// look_x / look_y are always in **degrees of rotation this frame**.
 struct InputState {
-  // Movement (normalized roughly -1..1, keyboard is digital)
-  float move_x = 0.0f; // strafe right
-  float move_y = 0.0f; // up (space / right stick Y or trigger later)
+  float move_x = 0.0f; // strafe right  (-1..1)
+  float move_y = 0.0f; // up
   float move_z = 0.0f; // forward
 
-  // Look (degrees-ish delta this frame, or stick value)
-  float look_x = 0.0f; // yaw
-  float look_y = 0.0f; // pitch
+  float look_x = 0.0f; // yaw delta degrees this frame
+  float look_y = 0.0f; // pitch delta degrees this frame
 
   bool quit = false;
   bool mouse_captured = false;
@@ -35,7 +34,8 @@ public:
   void poll_events();
   void swap();
 
-  // Call once per frame after poll_events to get combined keyboard+mouse+gamepad state.
+  // Call once per frame after poll_events.
+  // dt is used to rate-limit analog stick look (degrees/sec).
   InputState sample_input(float dt);
 
   SDL_Window* sdl_window() const { return m_window; }
@@ -49,6 +49,10 @@ public:
 
   bool key_down(SDL_Scancode scancode) const;
   bool mouse_captured() const { return m_mouse_captured; }
+
+  // Sensitivities (can be tweaked later via ImGui)
+  float mouse_look_deg_per_pixel = 0.12f;
+  float stick_look_deg_per_sec   = 160.0f;
 
 private:
   void open_controllers();
@@ -65,11 +69,9 @@ private:
   float m_mouse_dy = 0.0f;
 
   const bool* m_keyboard = nullptr;
-
   std::vector<SDL_Gamepad*> m_gamepads;
 
-  // Deadzone for analog sticks
-  static constexpr float kStickDeadzone = 0.15f;
+  static constexpr float kStickDeadzone = 0.18f;
 };
 
 } // namespace axioth

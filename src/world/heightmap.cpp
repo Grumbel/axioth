@@ -4,14 +4,13 @@
 #include "render/gl_loader.hpp"
 
 #include <cmath>
-#include <cstdlib>
 #include <algorithm>
 #include <vector>
+#include <tuple>
 
 namespace axioth {
 
 namespace {
-  // Simple deterministic hash for procedural heights
   unsigned hash_u(unsigned x, unsigned z, unsigned seed) {
     unsigned h = seed;
     h ^= x * 374761393u;
@@ -33,7 +32,6 @@ Heightmap Heightmap::generate_sentinel_like(int size, unsigned seed) {
   map.height_scale = 1.5f;
   map.heights.resize(static_cast<size_t>(size * size), 0);
 
-  // Multi-octave value noise → discrete height levels (classic Sentinel feel)
   for (int z = 0; z < size; ++z) {
     for (int x = 0; x < size; ++x) {
       float n = 0.0f;
@@ -46,7 +44,6 @@ Heightmap Heightmap::generate_sentinel_like(int size, unsigned seed) {
         int iz = static_cast<int>(std::floor(fz));
         float tx = fx - ix;
         float tz = fz - iz;
-        // Smoothstep
         float sx = tx * tx * (3.0f - 2.0f * tx);
         float sz = tz * tz * (3.0f - 2.0f * tz);
 
@@ -62,11 +59,9 @@ Heightmap Heightmap::generate_sentinel_like(int size, unsigned seed) {
         freq *= 2.1f;
       }
 
-      // Map to discrete levels 0..8 (Sentinel-like stepped landscape)
       int h = static_cast<int>(std::floor(n * 9.0f));
       h = std::clamp(h, 0, 8);
 
-      // Gentle central plateau bias so the middle is interesting
       float dx = (x - size * 0.5f) / (size * 0.5f);
       float dz = (z - size * 0.5f) / (size * 0.5f);
       float dist = std::sqrt(dx * dx + dz * dz);
@@ -93,16 +88,17 @@ void HeightmapMesh::build(const Heightmap& map) {
   const float cs = map.cell_size;
   const float hs = map.height_scale;
 
-  // Two classic colours for the chequer (dark / light cyan-ish, Sentinel mood)
+  // How much the top face is inset → truncated pyramid / Populous tile look.
+  // 0 = pure Minecraft block, ~0.25–0.35 = strong pyramid, ~0.15 = subtle bevel.
+  const float inset = cs * 0.28f;
+
   auto color_for = [](int x, int z, int h) -> std::tuple<float,float,float> {
     const bool light = ((x + z) & 1) == 0;
-    // Slight height tint
-    float shade = 0.55f + h * 0.04f;
-    if (light) {
-      return {0.15f * shade, 0.55f * shade, 0.65f * shade};
-    } else {
-      return {0.08f * shade, 0.25f * shade, 0.35f * shade};
-    }
+    float shade = 0.55f + h * 0.045f;
+    if (light)
+      return {0.16f * shade, 0.58f * shade, 0.68f * shade};
+    else
+      return {0.07f * shade, 0.22f * shade, 0.32f * shade};
   };
 
   auto add_quad = [&](float x0, float y0, float z0,
@@ -115,7 +111,6 @@ void HeightmapMesh::build(const Heightmap& map) {
     verts.push_back({x1, y1, z1, r, g, b});
     verts.push_back({x2, y2, z2, r, g, b});
     verts.push_back({x3, y3, z3, r, g, b});
-    // two triangles
     indices.push_back(base + 0);
     indices.push_back(base + 1);
     indices.push_back(base + 2);
@@ -127,66 +122,75 @@ void HeightmapMesh::build(const Heightmap& map) {
   for (int z = 0; z < map.size_z; ++z) {
     for (int x = 0; x < map.size_x; ++x) {
       int h = map.height_at(x, z);
-      float y = h * hs;
+      float y_top = h * hs;
+
+      // Base of this tile sits at the lowest neighbouring height
+      // (or slightly below) so slopes connect naturally.
+      int h_min = h;
+      h_min = std::min(h_min, map.height_at(x - 1, z));
+      h_min = std::min(h_min, map.height_at(x + 1, z));
+      h_min = std::min(h_min, map.height_at(x, z - 1));
+      h_min = std::min(h_min, map.height_at(x, z + 1));
+      // Also consider diagonals for smoother corners
+      h_min = std::min(h_min, map.height_at(x - 1, z - 1));
+      h_min = std::min(h_min, map.height_at(x + 1, z - 1));
+      h_min = std::min(h_min, map.height_at(x - 1, z + 1));
+      h_min = std::min(h_min, map.height_at(x + 1, z + 1));
+
+      float y_base = h_min * hs;
+
       float x0 = x * cs;
       float z0 = z * cs;
       float x1 = x0 + cs;
       float z1 = z0 + cs;
 
+      // Inset top (truncated pyramid)
+      float ix0 = x0 + inset;
+      float iz0 = z0 + inset;
+      float ix1 = x1 - inset;
+      float iz1 = z1 - inset;
+
       auto [r, g, b] = color_for(x, z, h);
 
-      // Top face
-      add_quad(x0, y, z0,
-               x1, y, z0,
-               x1, y, z1,
-               x0, y, z1,
+      // Top face (smaller)
+      add_quad(ix0, y_top, iz0,
+               ix1, y_top, iz0,
+               ix1, y_top, iz1,
+               ix0, y_top, iz1,
                r, g, b);
 
-      // Side faces where neighbour is lower (classic stepped look)
-      // -X
-      int hx = map.height_at(x - 1, z);
-      if (h > hx) {
-        float yb = hx * hs;
-        float side_r = r * 0.7f, side_g = g * 0.7f, side_b = b * 0.7f;
-        add_quad(x0, yb, z0,
-                 x0, yb, z1,
-                 x0, y,  z1,
-                 x0, y,  z0,
-                 side_r, side_g, side_b);
-      }
-      // +X
-      hx = map.height_at(x + 1, z);
-      if (h > hx) {
-        float yb = hx * hs;
-        float side_r = r * 0.7f, side_g = g * 0.7f, side_b = b * 0.7f;
-        add_quad(x1, yb, z1,
-                 x1, yb, z0,
-                 x1, y,  z0,
-                 x1, y,  z1,
-                 side_r, side_g, side_b);
-      }
-      // -Z
-      int hz = map.height_at(x, z - 1);
-      if (h > hz) {
-        float yb = hz * hs;
-        float side_r = r * 0.65f, side_g = g * 0.65f, side_b = b * 0.65f;
-        add_quad(x1, yb, z0,
-                 x0, yb, z0,
-                 x0, y,  z0,
-                 x1, y,  z0,
-                 side_r, side_g, side_b);
-      }
-      // +Z
-      hz = map.height_at(x, z + 1);
-      if (h > hz) {
-        float yb = hz * hs;
-        float side_r = r * 0.65f, side_g = g * 0.65f, side_b = b * 0.65f;
-        add_quad(x0, yb, z1,
-                 x1, yb, z1,
-                 x1, y,  z1,
-                 x0, y,  z1,
-                 side_r, side_g, side_b);
-      }
+      // Four sloping sides from inset top down to the full cell footprint at y_base
+      // (or to neighbour height where we meet them – for simplicity we go to y_base
+      // on the outer edge; neighbouring tiles will cover the lower parts).
+      float side_r = r * 0.75f, side_g = g * 0.75f, side_b = b * 0.75f;
+
+      // -Z side (front)
+      add_quad(ix0, y_top, iz0,
+               ix1, y_top, iz0,
+               x1,  y_base, z0,
+               x0,  y_base, z0,
+               side_r, side_g, side_b);
+
+      // +Z side (back)
+      add_quad(ix1, y_top, iz1,
+               ix0, y_top, iz1,
+               x0,  y_base, z1,
+               x1,  y_base, z1,
+               side_r * 0.95f, side_g * 0.95f, side_b * 0.95f);
+
+      // -X side
+      add_quad(ix0, y_top, iz1,
+               ix0, y_top, iz0,
+               x0,  y_base, z0,
+               x0,  y_base, z1,
+               side_r * 0.85f, side_g * 0.85f, side_b * 0.85f);
+
+      // +X side
+      add_quad(ix1, y_top, iz0,
+               ix1, y_top, iz1,
+               x1,  y_base, z1,
+               x1,  y_base, z0,
+               side_r * 0.9f, side_g * 0.9f, side_b * 0.9f);
     }
   }
 
@@ -208,11 +212,9 @@ void HeightmapMesh::build(const Heightmap& map) {
                  static_cast<GLsizeiptr>(indices.size() * sizeof(unsigned)),
                  indices.data(), GL_STATIC_DRAW);
 
-  // position
   gl::EnableVertexAttribArray(0);
   gl::VertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, sizeof(Vertex),
                           reinterpret_cast<void*>(0));
-  // color
   gl::EnableVertexAttribArray(1);
   gl::VertexAttribPointer(1, 3, GL_FLOAT, GL_FALSE, sizeof(Vertex),
                           reinterpret_cast<void*>(3 * sizeof(float)));

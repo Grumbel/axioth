@@ -43,44 +43,23 @@ void Camera::update_vectors() {
 }
 
 void Camera::apply_input(const InputState& in, float dt) {
-  // Look
-  yaw   += in.look_x * look_speed;
-  pitch -= in.look_y * look_speed;
+  // look_* are already degrees for this frame (mouse pixels*sens or stick*deg/s*dt)
+  yaw   += in.look_x;
+  pitch -= in.look_y;
   update_vectors();
 
-  // Move
   const float speed = move_speed * dt;
   pos_x += (right_x * in.move_x + fwd_x * in.move_z) * speed;
-  pos_y += (in.move_y) * speed; // world up for vertical, classic free-fly
+  pos_y += in.move_y * speed;
   pos_z += (right_z * in.move_x + fwd_z * in.move_z) * speed;
 }
 
 void Camera::view_matrix(float out[16]) const {
-  // Look-at style: eye = pos, center = pos + fwd, up = up
-  // Column-major
-  // R = right, U = up, F = -fwd (OpenGL looks down -Z)
   const float fx = -fwd_x, fy = -fwd_y, fz = -fwd_z;
-  // Orthonormal basis already computed
-  // view = [ R.x  U.x  F.x  0 ]
-  //        [ R.y  U.y  F.y  0 ]
-  //        [ R.z  U.z  F.z  0 ]
-  //        [ -dot(R,eye) -dot(U,eye) -dot(F,eye) 1 ]
 
-  out[0]  = right_x;
-  out[1]  = up_x;
-  out[2]  = fx;
-  out[3]  = 0.0f;
-
-  out[4]  = right_y;
-  out[5]  = up_y;
-  out[6]  = fy;
-  out[7]  = 0.0f;
-
-  out[8]  = right_z;
-  out[9]  = up_z;
-  out[10] = fz;
-  out[11] = 0.0f;
-
+  out[0]  = right_x; out[1]  = up_x; out[2]  = fx; out[3]  = 0.0f;
+  out[4]  = right_y; out[5]  = up_y; out[6]  = fy; out[7]  = 0.0f;
+  out[8]  = right_z; out[9]  = up_z; out[10] = fz; out[11] = 0.0f;
   out[12] = -(right_x * pos_x + right_y * pos_y + right_z * pos_z);
   out[13] = -(up_x * pos_x + up_y * pos_y + up_z * pos_z);
   out[14] = -(fx * pos_x + fy * pos_y + fz * pos_z);
