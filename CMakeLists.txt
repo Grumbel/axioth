@@ -26,6 +26,8 @@ add_executable(axioth
   src/render/shader.hpp
   src/world/heightmap.cpp
   src/world/heightmap.hpp
+  src/procedural/lsystem.cpp
+  src/procedural/lsystem.hpp
 )
 
 target_include_directories(axioth PRIVATE

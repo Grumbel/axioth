@@ -1,27 +1,34 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright 2025 Ingo Ruhnke <grumbel@gmail.com>
 //
-// Phase 1 start: FPS controls (keyboard + mouse + GameController) +
-// Sentinel-style height-varying grid landscape.
+// Phase 1 continued: lit landscape + first L-system trees on the heightmap.
 
 #include "app/window.hpp"
 #include "render/camera.hpp"
 #include "render/gl_loader.hpp"
 #include "render/shader.hpp"
 #include "world/heightmap.hpp"
+#include "procedural/lsystem.hpp"
 
 #include <SDL3/SDL.h>
 #include <iostream>
 #include <chrono>
+#include <vector>
+#include <cmath>
 
 static const char* kVertSrc = R"(
 #version 330 core
 layout(location = 0) in vec3 a_pos;
-layout(location = 1) in vec3 a_color;
+layout(location = 1) in vec3 a_normal;
+layout(location = 2) in vec3 a_color;
 uniform mat4 u_mvp;
 out vec3 v_color;
+out vec3 v_normal;
+out vec3 v_world_pos;
 void main() {
   v_color = a_color;
+  v_normal = a_normal;
+  v_world_pos = a_pos; // landscape & trees are already in world space
   gl_Position = u_mvp * vec4(a_pos, 1.0);
 }
 )";
@@ -29,9 +36,19 @@ void main() {
 static const char* kFragSrc = R"(
 #version 330 core
 in vec3 v_color;
+in vec3 v_normal;
+in vec3 v_world_pos;
+uniform vec3 u_light_dir;
+uniform vec3 u_ambient;
+uniform vec3 u_light_color;
 out vec4 frag_color;
 void main() {
-  frag_color = vec4(v_color, 1.0);
+  vec3 n = normalize(v_normal);
+  float ndotl = max(dot(n, normalize(-u_light_dir)), 0.0);
+  // Soft wrap lighting for a slightly more CGI / less harsh look
+  float wrap = ndotl * 0.7 + 0.3;
+  vec3 lit = v_color * (u_ambient + u_light_color * wrap);
+  frag_color = vec4(lit, 1.0);
 }
 )";
 
@@ -40,7 +57,7 @@ int main(int argc, char* argv[]) {
   (void)argv;
 
   try {
-    axioth::Window window("Axioth – Sentinel grid", 1280, 720);
+    axioth::Window window("Axioth – lit landscape + trees", 1280, 720);
 
     if (!axioth::gl::load()) {
       throw std::runtime_error("Failed to load required OpenGL functions");
@@ -53,20 +70,59 @@ int main(int argc, char* argv[]) {
     }
 
     axioth::gl::Enable(GL_DEPTH_TEST);
-    // axioth::gl::Enable(GL_CULL_FACE); // optional later
 
     axioth::Shader shader;
     if (!shader.load(kVertSrc, kFragSrc)) {
-      throw std::runtime_error("Failed to compile landscape shader");
+      throw std::runtime_error("Failed to compile shader");
     }
 
-    // Sentinel-style stepped heightmap
     axioth::Heightmap map = axioth::Heightmap::generate_sentinel_like(48, 2026);
-    axioth::HeightmapMesh mesh;
-    mesh.build(map);
+    axioth::HeightmapMesh land_mesh;
+    land_mesh.build(map);
+
+    // Place a handful of L-system trees on high cells
+    struct PlacedTree {
+      axioth::TreeMesh mesh;
+    };
+    std::vector<PlacedTree> trees;
+
+    axioth::LSystemParams tree_params;
+    tree_params.iterations = 3;
+    tree_params.angle_deg = 22.0f;
+    tree_params.length = 1.4f;
+    tree_params.length_falloff = 0.72f;
+    tree_params.radius = 0.22f;
+    tree_params.radius_falloff = 0.62f;
+    tree_params.axiom = "F";
+
+    // Deterministic placement: walk a sparse grid, plant on high enough cells
+    int planted = 0;
+    for (int z = 4; z < map.size_z - 4 && planted < 12; z += 5) {
+      for (int x = 4; x < map.size_x - 4 && planted < 12; x += 5) {
+        int h = map.height_at(x, z);
+        if (h < 3) continue;
+        float wx = (x + 0.5f) * map.cell_size;
+        float wy = map.world_height_at(x, z);
+        float wz = (z + 0.5f) * map.cell_size;
+
+        // Slight variation of parameters by position
+        axioth::LSystemParams p = tree_params;
+        p.angle_deg = 18.0f + (x % 7) * 1.5f;
+        p.length = 1.1f + (z % 5) * 0.12f;
+        p.iterations = 3;
+
+        auto segs = axioth::derive_tree(p, wx, wy, wz);
+        PlacedTree t;
+        // Classic CGI tree colours – muted cyan / teal trunk
+        float shade = 0.7f + (planted % 3) * 0.1f;
+        t.mesh.build(segs, 0.25f * shade, 0.55f * shade, 0.45f * shade, 6);
+        trees.push_back(std::move(t));
+        ++planted;
+      }
+    }
+    std::cout << "Planted " << planted << " L-system trees\n";
 
     axioth::Camera camera;
-    // Place camera above the centre of the landscape
     const float world_size = map.size_x * map.cell_size;
     camera.pos_x = world_size * 0.5f;
     camera.pos_y = 18.0f;
@@ -75,11 +131,10 @@ int main(int argc, char* argv[]) {
     camera.pitch = -25.0f;
     camera.update_vectors();
 
-    std::cout << "Controls (FPS style):\n"
-              << "  Keyboard: WASD / arrows – move, Space – up, Ctrl/C – down\n"
-              << "  Mouse (TAB to capture) – look\n"
-              << "  Gamepad: Left stick – move, Right stick – look\n"
-              << "           A/Cross or RT – up, B/Circle or LT – down\n"
+    std::cout << "Controls (FPS):\n"
+              << "  WASD / arrows – move, Space – up, Ctrl/C – down\n"
+              << "  Mouse (TAB) – look\n"
+              << "  Gamepad: L-stick move, R-stick look, A/RT up, B/LT down\n"
               << "  ESC / Start – quit\n";
 
     using clock = std::chrono::steady_clock;
@@ -95,19 +150,15 @@ int main(int argc, char* argv[]) {
 
       axioth::InputState in = window.sample_input(dt);
       if (in.quit) break;
-
       camera.apply_input(in, dt);
 
       axioth::gl::Viewport(0, 0, window.width(), window.height());
-      axioth::gl::ClearColor(0.02f, 0.02f, 0.08f, 1.0f);
+      axioth::gl::ClearColor(0.015f, 0.02f, 0.06f, 1.0f);
       axioth::gl::Clear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 
-      // MVP
       float view[16], proj[16], mvp[16];
       camera.view_matrix(view);
       axioth::Camera::perspective(60.0f, window.aspect(), 0.1f, 500.0f, proj);
-
-      // mvp = proj * view (column-major multiply)
       for (int c = 0; c < 4; ++c) {
         for (int r = 0; r < 4; ++r) {
           mvp[c * 4 + r] =
@@ -120,12 +171,20 @@ int main(int argc, char* argv[]) {
 
       shader.use();
       shader.set_mat4("u_mvp", mvp);
-      mesh.draw();
+      // Soft key light from upper-right, classic CGI mood
+      shader.set_vec3("u_light_dir", 0.35f, -0.85f, 0.25f);
+      shader.set_vec3("u_ambient", 0.18f, 0.20f, 0.28f);
+      shader.set_vec3("u_light_color", 0.95f, 0.92f, 0.85f);
+
+      land_mesh.draw();
+      for (auto& t : trees)
+        t.mesh.draw();
 
       window.swap();
     }
 
-    mesh.destroy();
+    for (auto& t : trees) t.mesh.destroy();
+    land_mesh.destroy();
   } catch (const std::exception& e) {
     std::cerr << "Fatal: " << e.what() << "\n";
     return 1;

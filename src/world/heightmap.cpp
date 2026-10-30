@@ -22,6 +22,19 @@ namespace {
   float hash01(unsigned x, unsigned z, unsigned seed) {
     return (hash_u(x, z, seed) & 0xFFFFFFu) / static_cast<float>(0xFFFFFFu);
   }
+
+  void cross(float ax, float ay, float az,
+             float bx, float by, float bz,
+             float& ox, float& oy, float& oz) {
+    ox = ay * bz - az * by;
+    oy = az * bx - ax * bz;
+    oz = ax * by - ay * bx;
+  }
+
+  void normalize(float& x, float& y, float& z) {
+    float len = std::sqrt(x*x + y*y + z*z);
+    if (len > 1e-8f) { x /= len; y /= len; z /= len; }
+  }
 }
 
 Heightmap Heightmap::generate_sentinel_like(int size, unsigned seed) {
@@ -77,8 +90,10 @@ Heightmap Heightmap::generate_sentinel_like(int size, unsigned seed) {
 void HeightmapMesh::build(const Heightmap& map) {
   destroy();
 
+  // pos(3) + normal(3) + color(3)
   struct Vertex {
     float x, y, z;
+    float nx, ny, nz;
     float r, g, b;
   };
 
@@ -87,9 +102,6 @@ void HeightmapMesh::build(const Heightmap& map) {
 
   const float cs = map.cell_size;
   const float hs = map.height_scale;
-
-  // How much the top face is inset → truncated pyramid / Populous tile look.
-  // 0 = pure Minecraft block, ~0.25–0.35 = strong pyramid, ~0.15 = subtle bevel.
   const float inset = cs * 0.28f;
 
   auto color_for = [](int x, int z, int h) -> std::tuple<float,float,float> {
@@ -106,11 +118,18 @@ void HeightmapMesh::build(const Heightmap& map) {
                       float x2, float y2, float z2,
                       float x3, float y3, float z3,
                       float r, float g, float b) {
+    // Normal from first triangle
+    float e1x = x1 - x0, e1y = y1 - y0, e1z = z1 - z0;
+    float e2x = x2 - x0, e2y = y2 - y0, e2z = z2 - z0;
+    float nx, ny, nz;
+    cross(e1x, e1y, e1z, e2x, e2y, e2z, nx, ny, nz);
+    normalize(nx, ny, nz);
+
     unsigned base = static_cast<unsigned>(verts.size());
-    verts.push_back({x0, y0, z0, r, g, b});
-    verts.push_back({x1, y1, z1, r, g, b});
-    verts.push_back({x2, y2, z2, r, g, b});
-    verts.push_back({x3, y3, z3, r, g, b});
+    verts.push_back({x0, y0, z0, nx, ny, nz, r, g, b});
+    verts.push_back({x1, y1, z1, nx, ny, nz, r, g, b});
+    verts.push_back({x2, y2, z2, nx, ny, nz, r, g, b});
+    verts.push_back({x3, y3, z3, nx, ny, nz, r, g, b});
     indices.push_back(base + 0);
     indices.push_back(base + 1);
     indices.push_back(base + 2);
@@ -124,73 +143,36 @@ void HeightmapMesh::build(const Heightmap& map) {
       int h = map.height_at(x, z);
       float y_top = h * hs;
 
-      // Base of this tile sits at the lowest neighbouring height
-      // (or slightly below) so slopes connect naturally.
       int h_min = h;
       h_min = std::min(h_min, map.height_at(x - 1, z));
       h_min = std::min(h_min, map.height_at(x + 1, z));
       h_min = std::min(h_min, map.height_at(x, z - 1));
       h_min = std::min(h_min, map.height_at(x, z + 1));
-      // Also consider diagonals for smoother corners
       h_min = std::min(h_min, map.height_at(x - 1, z - 1));
       h_min = std::min(h_min, map.height_at(x + 1, z - 1));
       h_min = std::min(h_min, map.height_at(x - 1, z + 1));
       h_min = std::min(h_min, map.height_at(x + 1, z + 1));
-
       float y_base = h_min * hs;
 
-      float x0 = x * cs;
-      float z0 = z * cs;
-      float x1 = x0 + cs;
-      float z1 = z0 + cs;
-
-      // Inset top (truncated pyramid)
-      float ix0 = x0 + inset;
-      float iz0 = z0 + inset;
-      float ix1 = x1 - inset;
-      float iz1 = z1 - inset;
+      float x0 = x * cs, z0 = z * cs;
+      float x1 = x0 + cs, z1 = z0 + cs;
+      float ix0 = x0 + inset, iz0 = z0 + inset;
+      float ix1 = x1 - inset, iz1 = z1 - inset;
 
       auto [r, g, b] = color_for(x, z, h);
 
-      // Top face (smaller)
-      add_quad(ix0, y_top, iz0,
-               ix1, y_top, iz0,
-               ix1, y_top, iz1,
-               ix0, y_top, iz1,
-               r, g, b);
+      // Top
+      add_quad(ix0, y_top, iz0, ix1, y_top, iz0, ix1, y_top, iz1, ix0, y_top, iz1, r, g, b);
 
-      // Four sloping sides from inset top down to the full cell footprint at y_base
-      // (or to neighbour height where we meet them – for simplicity we go to y_base
-      // on the outer edge; neighbouring tiles will cover the lower parts).
-      float side_r = r * 0.75f, side_g = g * 0.75f, side_b = b * 0.75f;
-
-      // -Z side (front)
-      add_quad(ix0, y_top, iz0,
-               ix1, y_top, iz0,
-               x1,  y_base, z0,
-               x0,  y_base, z0,
-               side_r, side_g, side_b);
-
-      // +Z side (back)
-      add_quad(ix1, y_top, iz1,
-               ix0, y_top, iz1,
-               x0,  y_base, z1,
-               x1,  y_base, z1,
-               side_r * 0.95f, side_g * 0.95f, side_b * 0.95f);
-
-      // -X side
-      add_quad(ix0, y_top, iz1,
-               ix0, y_top, iz0,
-               x0,  y_base, z0,
-               x0,  y_base, z1,
-               side_r * 0.85f, side_g * 0.85f, side_b * 0.85f);
-
-      // +X side
-      add_quad(ix1, y_top, iz0,
-               ix1, y_top, iz1,
-               x1,  y_base, z1,
-               x1,  y_base, z0,
-               side_r * 0.9f, side_g * 0.9f, side_b * 0.9f);
+      float sr = r * 0.75f, sg = g * 0.75f, sb = b * 0.75f;
+      // -Z
+      add_quad(ix0, y_top, iz0, ix1, y_top, iz0, x1, y_base, z0, x0, y_base, z0, sr, sg, sb);
+      // +Z
+      add_quad(ix1, y_top, iz1, ix0, y_top, iz1, x0, y_base, z1, x1, y_base, z1, sr*0.95f, sg*0.95f, sb*0.95f);
+      // -X
+      add_quad(ix0, y_top, iz1, ix0, y_top, iz0, x0, y_base, z0, x0, y_base, z1, sr*0.85f, sg*0.85f, sb*0.85f);
+      // +X
+      add_quad(ix1, y_top, iz0, ix1, y_top, iz1, x1, y_base, z1, x1, y_base, z0, sr*0.9f, sg*0.9f, sb*0.9f);
     }
   }
 
@@ -201,23 +183,22 @@ void HeightmapMesh::build(const Heightmap& map) {
   gl::GenBuffers(1, &ebo);
 
   gl::BindVertexArray(vao);
-
   gl::BindBuffer(GL_ARRAY_BUFFER, vbo);
   gl::BufferData(GL_ARRAY_BUFFER,
                  static_cast<GLsizeiptr>(verts.size() * sizeof(Vertex)),
                  verts.data(), GL_STATIC_DRAW);
-
   gl::BindBuffer(GL_ELEMENT_ARRAY_BUFFER, ebo);
   gl::BufferData(GL_ELEMENT_ARRAY_BUFFER,
                  static_cast<GLsizeiptr>(indices.size() * sizeof(unsigned)),
                  indices.data(), GL_STATIC_DRAW);
 
+  const GLsizei stride = sizeof(Vertex);
   gl::EnableVertexAttribArray(0);
-  gl::VertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, sizeof(Vertex),
-                          reinterpret_cast<void*>(0));
+  gl::VertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, stride, reinterpret_cast<void*>(0));
   gl::EnableVertexAttribArray(1);
-  gl::VertexAttribPointer(1, 3, GL_FLOAT, GL_FALSE, sizeof(Vertex),
-                          reinterpret_cast<void*>(3 * sizeof(float)));
+  gl::VertexAttribPointer(1, 3, GL_FLOAT, GL_FALSE, stride, reinterpret_cast<void*>(3 * sizeof(float)));
+  gl::EnableVertexAttribArray(2);
+  gl::VertexAttribPointer(2, 3, GL_FLOAT, GL_FALSE, stride, reinterpret_cast<void*>(6 * sizeof(float)));
 
   gl::BindVertexArray(0);
 }

@@ -67,6 +67,7 @@ using PFNGLUSEPROGRAMPROC            = void (*)(GLuint);
 using PFNGLDELETESHADERPROC          = void (*)(GLuint);
 using PFNGLGETUNIFORMLOCATIONPROC    = GLint (*)(GLuint, const GLchar*);
 using PFNGLUNIFORMMATRIX4FVPROC      = void (*)(GLint, GLsizei, GLboolean, const GLfloat*);
+using PFNGLUNIFORM3FPROC           = void (*)(GLint, GLfloat, GLfloat, GLfloat);
 using PFNGLDELETEBUFFERSPROC         = void (*)(GLsizei, const GLuint*);
 using PFNGLDELETEVERTEXARRAYSPROC    = void (*)(GLsizei, const GLuint*);
 using PFNGLDELETEPROGRAMPROC         = void (*)(GLuint);
@@ -98,6 +99,7 @@ inline PFNGLUSEPROGRAMPROC             UseProgram = nullptr;
 inline PFNGLDELETESHADERPROC           DeleteShader = nullptr;
 inline PFNGLGETUNIFORMLOCATIONPROC     GetUniformLocation = nullptr;
 inline PFNGLUNIFORMMATRIX4FVPROC       UniformMatrix4fv = nullptr;
+inline PFNGLUNIFORM3FPROC            Uniform3f = nullptr;
 inline PFNGLDELETEBUFFERSPROC          DeleteBuffers = nullptr;
 inline PFNGLDELETEVERTEXARRAYSPROC     DeleteVertexArrays = nullptr;
 inline PFNGLDELETEPROGRAMPROC          DeleteProgram = nullptr;
@@ -134,6 +136,7 @@ inline bool load() {
   DeleteShader = reinterpret_cast<PFNGLDELETESHADERPROC>(load_fn("glDeleteShader"));
   GetUniformLocation = reinterpret_cast<PFNGLGETUNIFORMLOCATIONPROC>(load_fn("glGetUniformLocation"));
   UniformMatrix4fv = reinterpret_cast<PFNGLUNIFORMMATRIX4FVPROC>(load_fn("glUniformMatrix4fv"));
+  Uniform3f = reinterpret_cast<PFNGLUNIFORM3FPROC>(load_fn("glUniform3f"));
   DeleteBuffers = reinterpret_cast<PFNGLDELETEBUFFERSPROC>(load_fn("glDeleteBuffers"));
   DeleteVertexArrays = reinterpret_cast<PFNGLDELETEVERTEXARRAYSPROC>(load_fn("glDeleteVertexArrays"));
   DeleteProgram = reinterpret_cast<PFNGLDELETEPROGRAMPROC>(load_fn("glDeleteProgram"));
@@ -144,7 +147,7 @@ inline bool load() {
          DrawElements && CreateShader && ShaderSource && CompileShader &&
          GetShaderiv && GetShaderInfoLog && CreateProgram && AttachShader &&
          LinkProgram && GetProgramiv && GetProgramInfoLog && UseProgram &&
-         DeleteShader && GetUniformLocation && UniformMatrix4fv &&
+         DeleteShader && GetUniformLocation && UniformMatrix4fv && Uniform3f &&
          DeleteBuffers && DeleteVertexArrays && DeleteProgram;
 }
 

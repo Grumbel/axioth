@@ -3,7 +3,6 @@
 #pragma once
 
 #include "render/gl_loader.hpp"
-#include <string>
 
 namespace axioth {
 
@@ -19,6 +18,7 @@ public:
   void destroy();
   void use() const;
   void set_mat4(const char* name, const float* m) const;
+  void set_vec3(const char* name, float x, float y, float z) const;
 
   unsigned id() const { return m_id; }
 

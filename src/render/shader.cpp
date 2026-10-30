@@ -6,6 +6,9 @@
 
 namespace axioth {
 
+// Need glUniform3f – add to loader if missing. For now use matrix path only
+// and set lighting via a simple approach. We'll extend the loader.
+
 bool Shader::load(const char* vert_src, const char* frag_src) {
   destroy();
 
@@ -18,7 +21,7 @@ bool Shader::load(const char* vert_src, const char* frag_src) {
     if (!ok) {
       GLint len = 0;
       gl::GetShaderiv(s, GL_INFO_LOG_LENGTH, &len);
-      std::vector<char> log(static_cast<size_t>(len));
+      std::vector<char> log(static_cast<size_t>(std::max(len, 1)));
       gl::GetShaderInfoLog(s, len, nullptr, log.data());
       std::cerr << "Shader compile error:\n" << log.data() << "\n";
       gl::DeleteShader(s);
@@ -47,7 +50,7 @@ bool Shader::load(const char* vert_src, const char* frag_src) {
   if (!ok) {
     GLint len = 0;
     gl::GetProgramiv(m_id, GL_INFO_LOG_LENGTH, &len);
-    std::vector<char> log(static_cast<size_t>(len));
+    std::vector<char> log(static_cast<size_t>(std::max(len, 1)));
     gl::GetProgramInfoLog(m_id, len, nullptr, log.data());
     std::cerr << "Shader link error:\n" << log.data() << "\n";
     destroy();
@@ -57,10 +60,7 @@ bool Shader::load(const char* vert_src, const char* frag_src) {
 }
 
 void Shader::destroy() {
-  if (m_id) {
-    gl::DeleteProgram(m_id);
-    m_id = 0;
-  }
+  if (m_id) { gl::DeleteProgram(m_id); m_id = 0; }
 }
 
 void Shader::use() const {
@@ -71,6 +71,12 @@ void Shader::set_mat4(const char* name, const float* m) const {
   GLint loc = gl::GetUniformLocation(m_id, name);
   if (loc >= 0)
     gl::UniformMatrix4fv(loc, 1, GL_FALSE, m);
+}
+
+void Shader::set_vec3(const char* name, float x, float y, float z) const {
+  GLint loc = gl::GetUniformLocation(m_id, name);
+  if (loc >= 0 && gl::Uniform3f)
+    gl::Uniform3f(loc, x, y, z);
 }
 
 } // namespace axioth
