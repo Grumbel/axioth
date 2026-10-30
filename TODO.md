@@ -1,24 +1,19 @@
 # TODO / Handoff
 
 ## Current tip
-Plant trees at look point (E / F / LMB / gamepad X); they wave-grow by depth.
+Metaball isosurface (marching cubes) floating cluster, animated.
 
 **Base commit for this work line:** 3eceb58
 
 ## Features
 - Continuous heightmap + biomes
-- Multi-species L-system trees
-- **Place tree**: raycast from camera onto heightmap; press E, F, left mouse, or gamepad West (X)
-- **Wave growth**: branches appear by depth and lengthen (smoothstep per depth band); mesh rebuilds in buckets while growing
-
-## Controls
-- WASD / mouse / gamepad FPS
-- **E / F / LMB / Gamepad X** – plant tree where you look
-- TAB – mouse capture, ESC – quit
+- Plant trees (E/F/LMB/Gamepad X) with wave growth
+- Multi-species L-systems
+- **Metaballs**: 4 soft balls, MC mesh at res 28, violet CGI colour, slow orbital motion, rebuild every 3 frames
 
 ## Next
-- Metaball mesh
-- Shake on touch / richer interaction
+- Tree shake on touch
 - ImGui
+- More world props (tanks, robots)
 
 Update after every meaningful step.

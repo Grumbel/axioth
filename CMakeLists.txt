@@ -32,6 +32,7 @@ add_executable(axioth
   src/world/ray_heightmap.hpp
   src/procedural/lsystem.cpp
   src/procedural/lsystem.hpp
+  src/procedural/metaballs.cpp
   src/procedural/metaballs.hpp
 )
 

@@ -11,6 +11,7 @@
 #include "world/biome_grid.hpp"
 #include "world/ray_heightmap.hpp"
 #include "procedural/lsystem.hpp"
+#include "procedural/metaballs.hpp"
 
 #include <SDL3/SDL.h>
 #include <iostream>
@@ -145,6 +146,35 @@ int main(int argc, char* argv[]) {
 
     axioth::Camera camera;
     const float world_size = map.size_x * map.cell_size;
+
+    // Floating metaball cluster above the landscape centre
+    axioth::MetaballField mfield;
+    mfield.threshold = 1.0f;
+    const float mbase_x = world_size * 0.5f;
+    const float mbase_y = 14.0f;
+    const float mbase_z = world_size * 0.5f;
+    mfield.balls = {
+      {mbase_x,          mbase_y,          mbase_z,          2.4f},
+      {mbase_x + 2.8f,   mbase_y + 0.6f,   mbase_z,          2.0f},
+      {mbase_x - 2.0f,   mbase_y + 1.0f,   mbase_z + 1.5f,   1.8f},
+      {mbase_x + 0.5f,   mbase_y - 1.4f,   mbase_z - 1.8f,   1.7f},
+    };
+    axioth::MetaballMesh mmesh;
+    auto rebuild_metaballs = [&]() {
+      float minx = 1e9f, miny = 1e9f, minz = 1e9f;
+      float maxx = -1e9f, maxy = -1e9f, maxz = -1e9f;
+      for (const auto& b : mfield.balls) {
+        float pad = b.radius * 3.5f;
+        minx = std::min(minx, b.x - pad); maxx = std::max(maxx, b.x + pad);
+        miny = std::min(miny, b.y - pad); maxy = std::max(maxy, b.y + pad);
+        minz = std::min(minz, b.z - pad); maxz = std::max(maxz, b.z + pad);
+      }
+      mmesh.build(mfield, minx, miny, minz, maxx, maxy, maxz, 28,
+                  0.55f, 0.35f, 0.75f); // violet CGI glow colour
+    };
+    rebuild_metaballs();
+    float meta_time = 0.0f;
+
     camera.pos_x = world_size * 0.5f;
     camera.pos_y = 18.0f;
     camera.pos_z = world_size * 0.5f + 28.0f;
@@ -157,6 +187,7 @@ int main(int argc, char* argv[]) {
               << "  Mouse (TAB) – look\n"
               << "  E / F / Left mouse / Gamepad X – plant tree at look point\n"
               << "  Tree grows in a wave from the ground\n"
+              << "  Floating metaball cluster drifts above the centre\n"
               << "  ESC / Start – quit\n";
 
     using clock = std::chrono::steady_clock;
@@ -189,6 +220,25 @@ int main(int argc, char* argv[]) {
       for (auto& t : trees)
         t.update(dt);
 
+      // Slow orbital motion of metaball centres
+      meta_time += dt;
+      {
+        float t = meta_time;
+        mfield.balls[0].x = mbase_x + std::sin(t * 0.4f) * 1.5f;
+        mfield.balls[0].y = mbase_y + std::cos(t * 0.35f) * 0.8f;
+        mfield.balls[1].x = mbase_x + 2.8f * std::cos(t * 0.5f);
+        mfield.balls[1].z = mbase_z + 2.8f * std::sin(t * 0.5f);
+        mfield.balls[1].y = mbase_y + 0.6f + std::sin(t * 0.7f) * 0.9f;
+        mfield.balls[2].x = mbase_x - 2.0f * std::cos(t * 0.45f + 1.0f);
+        mfield.balls[2].z = mbase_z + 1.5f * std::sin(t * 0.45f + 1.0f);
+        mfield.balls[2].y = mbase_y + 1.0f + std::cos(t * 0.6f) * 0.7f;
+        mfield.balls[3].y = mbase_y - 1.4f + std::sin(t * 0.55f + 2.0f) * 1.0f;
+        mfield.balls[3].x = mbase_x + 0.5f + std::cos(t * 0.3f) * 1.2f;
+        static int meta_frame = 0;
+        if ((++meta_frame % 3) == 0)
+          rebuild_metaballs();
+      }
+
       axioth::gl::Viewport(0, 0, window.width(), window.height());
       axioth::gl::ClearColor(0.015f, 0.02f, 0.06f, 1.0f);
       axioth::gl::Clear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
@@ -215,11 +265,13 @@ int main(int argc, char* argv[]) {
       land_mesh.draw();
       for (auto& t : trees)
         t.draw();
+      mmesh.draw();
 
       window.swap();
     }
 
     for (auto& t : trees) t.mesh.destroy();
+    mmesh.destroy();
     land_mesh.destroy();
   } catch (const std::exception& e) {
     std::cerr << "Fatal: " << e.what() << "\n";

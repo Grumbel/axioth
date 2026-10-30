@@ -2,34 +2,41 @@
 // Copyright 2025 Ingo Ruhnke <grumbel@gmail.com>
 #pragma once
 
-// Metaball field – stub for upcoming isosurface mesh / raymarch.
-// See docs/metaballs.md.
-
 #include <vector>
 
 namespace axioth {
 
 struct Metaball {
-  float x, y, z;
-  float radius;
+  float x = 0, y = 0, z = 0;
+  float radius = 1.0f;
 };
 
 struct MetaballField {
   std::vector<Metaball> balls;
   float threshold = 1.0f;
 
-  float sample(float px, float py, float pz) const {
-    float sum = 0.0f;
-    for (const auto& b : balls) {
-      float dx = px - b.x, dy = py - b.y, dz = pz - b.z;
-      float d2 = dx*dx + dy*dy + dz*dz;
-      if (d2 < 1e-8f) d2 = 1e-8f;
-      sum += (b.radius * b.radius) / d2;
-    }
-    return sum;
-  }
+  float sample(float px, float py, float pz) const;
 
-  // Future: void build_mesh(... marching cubes ...);
+  // Gradient via central differences (for normals).
+  void gradient(float px, float py, float pz,
+                float& gx, float& gy, float& gz) const;
+};
+
+// GPU mesh for a metaball isosurface (marching cubes).
+struct MetaballMesh {
+  unsigned vao = 0;
+  unsigned vbo = 0;
+  unsigned ebo = 0;
+  int index_count = 0;
+
+  // resolution: cells along the longest bound axis (16–48 is typical).
+  void build(const MetaballField& field,
+             float min_x, float min_y, float min_z,
+             float max_x, float max_y, float max_z,
+             int resolution,
+             float r, float g, float b);
+  void destroy();
+  void draw() const;
 };
 
 } // namespace axioth
