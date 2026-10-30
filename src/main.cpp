@@ -129,7 +129,11 @@ int main(int argc, char* argv[]) {
       gt.g = species_colors[si][1];
       gt.b = species_colors[si][2];
       gt.growth = 0.0f;
-      gt.grow_speed = 0.45f;
+      // Slower growth; larger/more complex trees take longer
+      float complexity = static_cast<float>(p.iterations) * p.length;
+      gt.grow_speed = 0.08f + 0.14f / (0.8f + complexity * 0.35f); // ~0.08–0.18
+      // Extra jitter so two plants never feel the same pace
+      gt.grow_speed *= 0.75f + 0.5f * (static_cast<float>((plant_count * 17) % 10) / 9.0f);
       gt.finished = false;
       gt.last_built_bucket = -1;
       gt.rebuild_mesh();

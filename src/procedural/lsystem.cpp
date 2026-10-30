@@ -63,60 +63,68 @@ namespace {
 
 LSystemParams params_for_species(TreeSpecies s, unsigned variation_seed) {
   LSystemParams p;
-  float v = (hash_u(variation_seed) & 0xFFFF) / 65535.0f; // 0..1
+  unsigned h = variation_seed;
+  auto rnd = [&]() {
+    h ^= h >> 16; h *= 0x7feb352du; h ^= h >> 15; h *= 0x846ca68bu; h ^= h >> 16;
+    return (h & 0xFFFFu) / 65535.0f;
+  };
+  float v0 = rnd();
+  float v1 = rnd();
+  float v2 = rnd();
+  float v3 = rnd();
 
   switch (s) {
     case TreeSpecies::Classic:
       p.axiom = "F";
-      p.rule_F = "F[+F]F[-F]F";
-      p.iterations = 3;
-      p.angle_deg = 20.0f + v * 10.0f;
-      p.length = 1.2f + v * 0.4f;
-      p.length_falloff = 0.72f;
-      p.radius = 0.20f;
-      p.radius_falloff = 0.62f;
+      // sometimes simpler, sometimes fuller
+      p.rule_F = (v0 < 0.35f) ? "F[+F]F[-F]" : "F[+F]F[-F]F";
+      p.iterations = 2 + static_cast<int>(v1 * 2.99f); // 2..4
+      p.angle_deg = 15.0f + v2 * 18.0f;
+      p.length = 0.7f + v3 * 1.4f;           // small shrub → tall
+      p.length_falloff = 0.65f + v0 * 0.2f;
+      p.radius = 0.10f + v1 * 0.22f;
+      p.radius_falloff = 0.55f + v2 * 0.2f;
       break;
     case TreeSpecies::Bushy:
       p.axiom = "F";
-      p.rule_F = "FF[+F][-F][&F][^F]";
-      p.iterations = 3;
-      p.angle_deg = 28.0f + v * 12.0f;
-      p.length = 0.9f + v * 0.3f;
-      p.length_falloff = 0.7f;
-      p.radius = 0.24f;
-      p.radius_falloff = 0.68f;
+      p.rule_F = (v1 < 0.5f) ? "FF[+F][-F][&F]" : "FF[+F][-F][&F][^F]";
+      p.iterations = 2 + static_cast<int>(v2 * 2.5f); // 2..4
+      p.angle_deg = 25.0f + v0 * 20.0f;
+      p.length = 0.5f + v3 * 0.9f;
+      p.length_falloff = 0.62f + v1 * 0.15f;
+      p.radius = 0.14f + v2 * 0.25f;
+      p.radius_falloff = 0.6f + v0 * 0.15f;
       break;
     case TreeSpecies::TallSpire:
       p.axiom = "F";
-      p.rule_F = "F[+F][-F]F";
-      p.iterations = 4;
-      p.angle_deg = 12.0f + v * 8.0f;
-      p.length = 1.5f + v * 0.5f;
-      p.length_falloff = 0.82f;
-      p.radius = 0.16f;
-      p.radius_falloff = 0.7f;
+      p.rule_F = (v0 < 0.4f) ? "F[+F][-F]F" : "FF[+F][-F]";
+      p.iterations = 3 + static_cast<int>(v1 * 2.5f); // 3..5
+      p.angle_deg = 8.0f + v2 * 14.0f;
+      p.length = 1.2f + v3 * 2.0f;            // can be quite tall
+      p.length_falloff = 0.78f + v0 * 0.12f;
+      p.radius = 0.08f + v1 * 0.14f;
+      p.radius_falloff = 0.68f + v2 * 0.12f;
       break;
     case TreeSpecies::Twisted:
       p.axiom = "F";
-      // roll mixed in so branches leave the plane
-      p.rule_F = "F[\\+F][/&F]F";
-      p.iterations = 3;
-      p.angle_deg = 22.0f + v * 10.0f;
-      p.length = 1.15f + v * 0.35f;
-      p.length_falloff = 0.74f;
-      p.radius = 0.18f;
-      p.radius_falloff = 0.64f;
+      p.rule_F = (v2 < 0.45f) ? "F[\\+F][/&F]" : "F[\\+F][/&F]F[^F]";
+      p.iterations = 2 + static_cast<int>(v3 * 2.99f);
+      p.angle_deg = 18.0f + v0 * 16.0f;
+      p.length = 0.8f + v1 * 1.5f;
+      p.length_falloff = 0.7f + v2 * 0.12f;
+      p.radius = 0.10f + v3 * 0.18f;
+      p.radius_falloff = 0.58f + v0 * 0.15f;
       break;
     case TreeSpecies::Fern:
       p.axiom = "X";
-      p.rule_X = "F[+X]F[-X]+X";
-      p.rule_F = "FF";
-      p.iterations = 4;
-      p.angle_deg = 25.0f + v * 8.0f;
-      p.length = 0.7f + v * 0.25f;
-      p.length_falloff = 0.78f;
-      p.radius = 0.12f;
-      p.radius_falloff = 0.72f;
+      p.rule_X = (v0 < 0.5f) ? "F[+X]F[-X]+X" : "F[+X][-X]F[&X]^X";
+      p.rule_F = (v1 < 0.5f) ? "FF" : "F";
+      p.iterations = 3 + static_cast<int>(v2 * 2.5f); // 3..5
+      p.angle_deg = 20.0f + v3 * 15.0f;
+      p.length = 0.4f + v0 * 0.8f;
+      p.length_falloff = 0.72f + v1 * 0.12f;
+      p.radius = 0.06f + v2 * 0.12f;
+      p.radius_falloff = 0.7f + v3 * 0.1f;
       break;
     default:
       break;
@@ -351,8 +359,8 @@ void GrowingTree::update(float dt) {
     growth = 1.0f;
     finished = true;
   }
-  // Rebuild a few times per growth for smooth wave (bucket by 1/24)
-  int bucket = static_cast<int>(growth * 24.0f);
+  // Rebuild a few times per growth for smooth wave (bucket by 1/48)
+  int bucket = static_cast<int>(growth * 48.0f);
   if (bucket != last_built_bucket || finished) {
     last_built_bucket = bucket;
     rebuild_mesh();
