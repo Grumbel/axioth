@@ -13,23 +13,20 @@ struct Metaball {
 
 struct MetaballField {
   std::vector<Metaball> balls;
-  float threshold = 1.0f;
+  float threshold = 0.5f; // with Wyvill falloff, surface ~0.5 is typical
 
+  // Soft polynomial falloff (Wyvill) — stable, no singularity at centre.
   float sample(float px, float py, float pz) const;
-
-  // Gradient via central differences (for normals).
   void gradient(float px, float py, float pz,
                 float& gx, float& gy, float& gz) const;
 };
 
-// GPU mesh for a metaball isosurface (marching cubes).
 struct MetaballMesh {
   unsigned vao = 0;
   unsigned vbo = 0;
   unsigned ebo = 0;
   int index_count = 0;
 
-  // resolution: cells along the longest bound axis (16–48 is typical).
   void build(const MetaballField& field,
              float min_x, float min_y, float min_z,
              float max_x, float max_y, float max_z,
