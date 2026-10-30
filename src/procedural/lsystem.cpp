@@ -16,7 +16,6 @@ namespace {
 
   struct Turtle {
     float x = 0, y = 0, z = 0;
-    // Heading as three orthonormal axes: H (forward), L (left), U (up)
     float hx = 0, hy = 1, hz = 0;
     float lx = -1, ly = 0, lz = 0;
     float ux = 0, uy = 0, uz = 1;
@@ -31,7 +30,6 @@ namespace {
     if (len > 1e-8f) { x /= len; y /= len; z /= len; }
   }
 
-  // Rotate around axis (ax,ay,az) by angle radians – Rodrigues
   void rot_around(float& vx, float& vy, float& vz,
                   float ax, float ay, float az, float ang) {
     float c = std::cos(ang), s = std::sin(ang);
@@ -44,33 +42,99 @@ namespace {
     vz = vz * c + cz * s + az * dot * (1 - c);
   }
 
-  void yaw(Turtle& t, float ang) {   // around U
+  void yaw(Turtle& t, float ang) {
     rot_around(t.hx, t.hy, t.hz, t.ux, t.uy, t.uz, ang);
     rot_around(t.lx, t.ly, t.lz, t.ux, t.uy, t.uz, ang);
   }
-  void pitch(Turtle& t, float ang) { // around L
+  void pitch(Turtle& t, float ang) {
     rot_around(t.hx, t.hy, t.hz, t.lx, t.ly, t.lz, ang);
     rot_around(t.ux, t.uy, t.uz, t.lx, t.ly, t.lz, ang);
   }
-  void roll(Turtle& t, float ang) {  // around H
+  void roll(Turtle& t, float ang) {
     rot_around(t.lx, t.ly, t.lz, t.hx, t.hy, t.hz, ang);
     rot_around(t.ux, t.uy, t.uz, t.hx, t.hy, t.hz, ang);
   }
+
+  unsigned hash_u(unsigned x) {
+    x ^= x >> 16; x *= 0x7feb352du; x ^= x >> 15; x *= 0x846ca68bu; x ^= x >> 16;
+    return x;
+  }
+}
+
+LSystemParams params_for_species(TreeSpecies s, unsigned variation_seed) {
+  LSystemParams p;
+  float v = (hash_u(variation_seed) & 0xFFFF) / 65535.0f; // 0..1
+
+  switch (s) {
+    case TreeSpecies::Classic:
+      p.axiom = "F";
+      p.rule_F = "F[+F]F[-F]F";
+      p.iterations = 3;
+      p.angle_deg = 20.0f + v * 10.0f;
+      p.length = 1.2f + v * 0.4f;
+      p.length_falloff = 0.72f;
+      p.radius = 0.20f;
+      p.radius_falloff = 0.62f;
+      break;
+    case TreeSpecies::Bushy:
+      p.axiom = "F";
+      p.rule_F = "FF[+F][-F][&F][^F]";
+      p.iterations = 3;
+      p.angle_deg = 28.0f + v * 12.0f;
+      p.length = 0.9f + v * 0.3f;
+      p.length_falloff = 0.7f;
+      p.radius = 0.24f;
+      p.radius_falloff = 0.68f;
+      break;
+    case TreeSpecies::TallSpire:
+      p.axiom = "F";
+      p.rule_F = "F[+F][-F]F";
+      p.iterations = 4;
+      p.angle_deg = 12.0f + v * 8.0f;
+      p.length = 1.5f + v * 0.5f;
+      p.length_falloff = 0.82f;
+      p.radius = 0.16f;
+      p.radius_falloff = 0.7f;
+      break;
+    case TreeSpecies::Twisted:
+      p.axiom = "F";
+      // roll mixed in so branches leave the plane
+      p.rule_F = "F[\\+F][/&F]F";
+      p.iterations = 3;
+      p.angle_deg = 22.0f + v * 10.0f;
+      p.length = 1.15f + v * 0.35f;
+      p.length_falloff = 0.74f;
+      p.radius = 0.18f;
+      p.radius_falloff = 0.64f;
+      break;
+    case TreeSpecies::Fern:
+      p.axiom = "X";
+      p.rule_X = "F[+X]F[-X]+X";
+      p.rule_F = "FF";
+      p.iterations = 4;
+      p.angle_deg = 25.0f + v * 8.0f;
+      p.length = 0.7f + v * 0.25f;
+      p.length_falloff = 0.78f;
+      p.radius = 0.12f;
+      p.radius_falloff = 0.72f;
+      break;
+    default:
+      break;
+  }
+  return p;
 }
 
 std::vector<Segment> derive_tree(const LSystemParams& params,
                                  float root_x, float root_y, float root_z) {
-  // Build string by repeated substitution (classic deterministic L-system)
-  // Rule set chosen for a recognisable 3D tree with the classic CGI feel.
   std::string current = params.axiom;
   for (int i = 0; i < params.iterations; ++i) {
     std::string next;
     next.reserve(current.size() * 4);
     for (char c : current) {
       if (c == 'F') {
-        // F → FF-[-F+F+F]+[+F-F-F]  (common 3D-ish rule)
-        // Slightly simplified / classic:
-        next += "F[+F]F[-F]F";
+        next += params.rule_F.empty() ? "F" : params.rule_F;
+      } else if (c == 'X' && !params.rule_X.empty()) {
+        next += params.rule_X;
       } else {
         next += c;
       }
@@ -102,7 +166,6 @@ std::vector<Segment> derive_tree(const LSystemParams& params,
         s.parent = t.parent;
         int my_idx = static_cast<int>(segs.size());
         segs.push_back(s);
-
         t.x += t.hx * t.length;
         t.y += t.hy * t.length;
         t.z += t.hz * t.length;
@@ -126,7 +189,6 @@ std::vector<Segment> derive_tree(const LSystemParams& params,
       default: break;
     }
   }
-
   return segs;
 }
 
@@ -146,31 +208,22 @@ void TreeMesh::build(const std::vector<Segment>& segs,
   std::vector<unsigned> indices;
 
   auto add_cylinder = [&](const Segment& s) {
-    // Build a local frame: H = direction, find arbitrary right/up
     float hx = s.dx, hy = s.dy, hz = s.dz;
     float rx, ry, rz;
-    if (std::fabs(hy) < 0.9f) {
-      // cross(H, world_up)
-      rx = hz; ry = 0.0f; rz = -hx;
-    } else {
-      // cross(H, world_right)
-      rx = 0.0f; ry = -hz; rz = hy;
-    }
+    if (std::fabs(hy) < 0.9f) { rx = hz; ry = 0.0f; rz = -hx; }
+    else { rx = 0.0f; ry = -hz; rz = hy; }
     float rlen = std::sqrt(rx*rx + ry*ry + rz*rz);
     if (rlen > 1e-8f) { rx /= rlen; ry /= rlen; rz /= rlen; }
-    // U = H × R
     float ux = hy * rz - hz * ry;
     float uy = hz * rx - hx * rz;
     float uz = hx * ry - hy * rx;
 
-    unsigned base = static_cast<unsigned>(verts.size());
     for (int i = 0; i < sides; ++i) {
       float a0 = (i / static_cast<float>(sides)) * 2.0f * kPi;
       float a1 = ((i + 1) / static_cast<float>(sides)) * 2.0f * kPi;
       float c0 = std::cos(a0), s0 = std::sin(a0);
       float c1 = std::cos(a1), s1 = std::sin(a1);
 
-      // base ring
       float bx0 = s.ox + (rx * c0 + ux * s0) * s.radius0;
       float by0 = s.oy + (ry * c0 + uy * s0) * s.radius0;
       float bz0 = s.oz + (rz * c0 + uz * s0) * s.radius0;
@@ -178,7 +231,6 @@ void TreeMesh::build(const std::vector<Segment>& segs,
       float by1 = s.oy + (ry * c1 + uy * s1) * s.radius0;
       float bz1 = s.oz + (rz * c1 + uz * s1) * s.radius0;
 
-      // tip ring
       float tx = s.ox + hx * s.length;
       float ty = s.oy + hy * s.length;
       float tz = s.oz + hz * s.length;
@@ -189,15 +241,9 @@ void TreeMesh::build(const std::vector<Segment>& segs,
       float ty1 = ty + (ry * c1 + uy * s1) * s.radius1;
       float tz1 = tz + (rz * c1 + uz * s1) * s.radius1;
 
-      // normals roughly outward
-      float nx0 = rx * c0 + ux * s0;
-      float ny0 = ry * c0 + uy * s0;
-      float nz0 = rz * c0 + uz * s0;
-      float nx1 = rx * c1 + ux * s1;
-      float ny1 = ry * c1 + uy * s1;
-      float nz1 = rz * c1 + uz * s1;
+      float nx0 = rx * c0 + ux * s0, ny0 = ry * c0 + uy * s0, nz0 = rz * c0 + uz * s0;
+      float nx1 = rx * c1 + ux * s1, ny1 = ry * c1 + uy * s1, nz1 = rz * c1 + uz * s1;
 
-      // slight depth-based darkening
       float shade = 1.0f - s.depth * 0.06f;
       if (shade < 0.4f) shade = 0.4f;
       float r = cr * shade, g = cg * shade, b = cb * shade;
@@ -207,14 +253,9 @@ void TreeMesh::build(const std::vector<Segment>& segs,
       verts.push_back({bx1, by1, bz1, nx1, ny1, nz1, r, g, b});
       verts.push_back({tx1, ty1, tz1, nx1, ny1, nz1, r, g, b});
       verts.push_back({tx0, ty0, tz0, nx0, ny0, nz0, r, g, b});
-      indices.push_back(v + 0);
-      indices.push_back(v + 1);
-      indices.push_back(v + 2);
-      indices.push_back(v + 0);
-      indices.push_back(v + 2);
-      indices.push_back(v + 3);
+      indices.push_back(v+0); indices.push_back(v+1); indices.push_back(v+2);
+      indices.push_back(v+0); indices.push_back(v+2); indices.push_back(v+3);
     }
-    (void)base;
   };
 
   for (const auto& s : segs)
@@ -235,7 +276,6 @@ void TreeMesh::build(const std::vector<Segment>& segs,
   gl::BufferData(GL_ELEMENT_ARRAY_BUFFER,
                  static_cast<GLsizeiptr>(indices.size() * sizeof(unsigned)),
                  indices.data(), GL_STATIC_DRAW);
-
   const GLsizei stride = sizeof(Vertex);
   gl::EnableVertexAttribArray(0);
   gl::VertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, stride, reinterpret_cast<void*>(0));

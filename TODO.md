@@ -1,39 +1,25 @@
 # TODO / Handoff
 
 ## Current tip
-Biome grid colouring via L-system-style fields (branching maze + Sierpiński mask)
-combined with height. Trees still present.
+Continuous heightmap (not pyramid blocks). Multi-species L-system trees.
+Metaballs documented + field stub.
 
 **Base commit for this work line:** 3eceb58
 
-## Decisions
-- Grid colour is no longer pure chequer. Multiple procedural fields are combined:
-  - **Orthogonal branching maze** → region id, path_t, depth
-  - **Sierpiński carpet mask** → excluded (void) cells
-  - **Height** → lightens peaks
-  - Tiny residual chequer for structure
-- Palette: muted classic-CGI biomes (teal, violet, amber, phosphor, deep blue, …)
-- Geometry still truncated-pyramid tiles
-- Docs: `docs/grid-coloring-biomes.md` (full functional pipeline + Hilbert notes)
+## Recent corrections
+- **Terrain**: was truncated-pyramid *blocks* per cell — wrong. Now a true
+  continuous heightfield: shared corner vertices, sloping quads between
+  cells. Biome colours still applied (averaged at corners).
+- **Trees**: five species (Classic, Bushy, TallSpire, Twisted, Fern) with
+  different rules, angles, colours, and per-instance variation seeds.
+- **Metaballs**: `docs/metaballs.md` + `MetaballField` stub; MC mesh next.
 
-## High-level Plan
-
-### Phase 1 – Core Rendering
-- [x] Controls, pyramid tiles, lighting, trees
-- [x] BiomeGrid (maze regions + Sierpiński + height blend)
-- [ ] Optional Hilbert path colouring on power-of-two pads
-- [ ] ImGui for seed / biome weights
-
-### Phase 2 – Trees
-- [x] Basic L-system trees on high cells
-- [ ] Richer 3D rules, growth, interaction
-
-### Phase 3+ …
-…
-
-## Next
-1. User feedback on biome look
-2. Optional Hilbert layer / more palette control
-3. Richer tree rules + growth
+## Plan snapshot
+- [x] Continuous heightmap mesh
+- [x] Biome colouring (maze + Sierpiński + height)
+- [x] Tree species variety
+- [ ] Metaball marching-cubes mesh / floating blobs
+- [ ] Tree growth + interaction
+- [ ] ImGui
 
 Update after every meaningful step.

@@ -6,7 +6,6 @@
 #include <cmath>
 #include <algorithm>
 #include <vector>
-#include <tuple>
 
 namespace axioth {
 
@@ -55,126 +54,135 @@ Heightmap Heightmap::generate_sentinel_like(int size, unsigned seed) {
         float fz = z * freq;
         int ix = static_cast<int>(std::floor(fx));
         int iz = static_cast<int>(std::floor(fz));
-        float tx = fx - ix;
-        float tz = fz - iz;
+        float tx = fx - ix, tz = fz - iz;
         float sx = tx * tx * (3.0f - 2.0f * tx);
         float sz = tz * tz * (3.0f - 2.0f * tz);
-
-        float a = hash01(ix,     iz,     seed + o * 17);
-        float b = hash01(ix + 1, iz,     seed + o * 17);
-        float c = hash01(ix,     iz + 1, seed + o * 17);
+        float a = hash01(ix, iz, seed + o * 17);
+        float b = hash01(ix + 1, iz, seed + o * 17);
+        float c = hash01(ix, iz + 1, seed + o * 17);
         float d = hash01(ix + 1, iz + 1, seed + o * 17);
         float ab = a + (b - a) * sx;
         float cd = c + (d - c) * sx;
         n += (ab + (cd - ab) * sz) * amp;
-
         amp *= 0.45f;
         freq *= 2.1f;
       }
-
-      int h = static_cast<int>(std::floor(n * 9.0f));
-      h = std::clamp(h, 0, 8);
-
+      int h = std::clamp(static_cast<int>(std::floor(n * 9.0f)), 0, 8);
       float dx = (x - size * 0.5f) / (size * 0.5f);
       float dz = (z - size * 0.5f) / (size * 0.5f);
-      float dist = std::sqrt(dx * dx + dz * dz);
-      if (dist < 0.35f) h = std::max(h, 3);
-
+      if (std::sqrt(dx*dx + dz*dz) < 0.35f) h = std::max(h, 3);
       map.heights[static_cast<size_t>(z * size + x)] = h;
     }
   }
-
   return map;
 }
 
 void HeightmapMesh::build(const Heightmap& map, const BiomeGrid* biomes) {
   destroy();
 
+  // Continuous heightfield:
+  // - vertices on the (size_x+1) × (size_z+1) corner grid
+  // - each cell is one quad with four corner heights (slopes, not blocks)
   struct Vertex {
     float x, y, z;
     float nx, ny, nz;
     float r, g, b;
   };
 
-  std::vector<Vertex> verts;
-  std::vector<unsigned> indices;
-
+  const int vx = map.size_x + 1;
+  const int vz = map.size_z + 1;
   const float cs = map.cell_size;
-  const float hs = map.height_scale;
-  const float inset = cs * 0.28f;
-  const float max_h = 8.0f; // matches generator clamp
+  const float max_h = 8.0f;
 
-  auto color_for_cell = [&](int x, int z, int h, float& r, float& g, float& b) {
-    if (biomes && biomes->size_x == map.size_x && biomes->size_z == map.size_z) {
-      BiomeGrid::color_for(biomes->at(x, z), h / max_h, r, g, b);
-      // tiny residual chequer for structure
-      const bool light = ((x + z) & 1) == 0;
-      float ch = light ? 1.04f : 0.96f;
-      r *= ch; g *= ch; b *= ch;
-    } else {
-      const bool light = ((x + z) & 1) == 0;
-      float shade = 0.55f + h * 0.045f;
-      if (light) { r = 0.16f * shade; g = 0.58f * shade; b = 0.68f * shade; }
-      else       { r = 0.07f * shade; g = 0.22f * shade; b = 0.32f * shade; }
+  std::vector<Vertex> verts(static_cast<size_t>(vx * vz));
+  std::vector<unsigned> indices;
+  indices.reserve(static_cast<size_t>(map.size_x * map.size_z * 6));
+
+  // Position + colour per corner (colour from dominant / average cell)
+  for (int cz = 0; cz < vz; ++cz) {
+    for (int cx = 0; cx < vx; ++cx) {
+      float y = map.corner_height(cx, cz);
+      float wx = cx * cs;
+      float wz = cz * cs;
+
+      // Colour: average of touching cells' biome colours
+      float r = 0, g = 0, b = 0;
+      int n = 0;
+      auto acc_cell = [&](int x, int z) {
+        if (x < 0 || z < 0 || x >= map.size_x || z >= map.size_z) return;
+        float cr, cg, cb;
+        int h = map.height_at(x, z);
+        if (biomes && biomes->size_x == map.size_x && biomes->size_z == map.size_z) {
+          BiomeGrid::color_for(biomes->at(x, z), h / max_h, cr, cg, cb);
+          bool light = ((x + z) & 1) == 0;
+          float ch = light ? 1.04f : 0.96f;
+          cr *= ch; cg *= ch; cb *= ch;
+        } else {
+          float shade = 0.55f + h * 0.045f;
+          bool light = ((x + z) & 1) == 0;
+          if (light) { cr = 0.16f*shade; cg = 0.58f*shade; cb = 0.68f*shade; }
+          else       { cr = 0.07f*shade; cg = 0.22f*shade; cb = 0.32f*shade; }
+        }
+        r += cr; g += cg; b += cb;
+        ++n;
+      };
+      acc_cell(cx - 1, cz - 1);
+      acc_cell(cx,     cz - 1);
+      acc_cell(cx - 1, cz);
+      acc_cell(cx,     cz);
+      if (n > 0) { r /= n; g /= n; b /= n; }
+      else { r = g = b = 0.2f; }
+
+      verts[static_cast<size_t>(cz * vx + cx)] = {
+        wx, y, wz, 0, 1, 0, r, g, b
+      };
     }
-  };
+  }
 
-  auto add_quad = [&](float x0, float y0, float z0,
-                      float x1, float y1, float z1,
-                      float x2, float y2, float z2,
-                      float x3, float y3, float z3,
-                      float r, float g, float b) {
-    float e1x = x1 - x0, e1y = y1 - y0, e1z = z1 - z0;
-    float e2x = x2 - x0, e2y = y2 - y0, e2z = z2 - z0;
-    float nx, ny, nz;
-    cross(e1x, e1y, e1z, e2x, e2y, e2z, nx, ny, nz);
-    normalize(nx, ny, nz);
+  // Normals from neighbouring quads (accumulate then normalize)
+  std::vector<float> nx(static_cast<size_t>(vx * vz), 0.0f);
+  std::vector<float> ny(static_cast<size_t>(vx * vz), 0.0f);
+  std::vector<float> nz(static_cast<size_t>(vx * vz), 0.0f);
 
-    unsigned base = static_cast<unsigned>(verts.size());
-    verts.push_back({x0, y0, z0, nx, ny, nz, r, g, b});
-    verts.push_back({x1, y1, z1, nx, ny, nz, r, g, b});
-    verts.push_back({x2, y2, z2, nx, ny, nz, r, g, b});
-    verts.push_back({x3, y3, z3, nx, ny, nz, r, g, b});
-    indices.push_back(base + 0);
-    indices.push_back(base + 1);
-    indices.push_back(base + 2);
-    indices.push_back(base + 0);
-    indices.push_back(base + 2);
-    indices.push_back(base + 3);
+  auto vid = [&](int cx, int cz) -> unsigned {
+    return static_cast<unsigned>(cz * vx + cx);
   };
 
   for (int z = 0; z < map.size_z; ++z) {
     for (int x = 0; x < map.size_x; ++x) {
-      int h = map.height_at(x, z);
-      float y_top = h * hs;
+      unsigned i00 = vid(x,     z);
+      unsigned i10 = vid(x + 1, z);
+      unsigned i11 = vid(x + 1, z + 1);
+      unsigned i01 = vid(x,     z + 1);
 
-      int h_min = h;
-      h_min = std::min(h_min, map.height_at(x - 1, z));
-      h_min = std::min(h_min, map.height_at(x + 1, z));
-      h_min = std::min(h_min, map.height_at(x, z - 1));
-      h_min = std::min(h_min, map.height_at(x, z + 1));
-      h_min = std::min(h_min, map.height_at(x - 1, z - 1));
-      h_min = std::min(h_min, map.height_at(x + 1, z - 1));
-      h_min = std::min(h_min, map.height_at(x - 1, z + 1));
-      h_min = std::min(h_min, map.height_at(x + 1, z + 1));
-      float y_base = h_min * hs;
-
-      float x0 = x * cs, z0 = z * cs;
-      float x1 = x0 + cs, z1 = z0 + cs;
-      float ix0 = x0 + inset, iz0 = z0 + inset;
-      float ix1 = x1 - inset, iz1 = z1 - inset;
-
-      float r, g, b;
-      color_for_cell(x, z, h, r, g, b);
-
-      add_quad(ix0, y_top, iz0, ix1, y_top, iz0, ix1, y_top, iz1, ix0, y_top, iz1, r, g, b);
-
-      float sr = r * 0.75f, sg = g * 0.75f, sb = b * 0.75f;
-      add_quad(ix0, y_top, iz0, ix1, y_top, iz0, x1, y_base, z0, x0, y_base, z0, sr, sg, sb);
-      add_quad(ix1, y_top, iz1, ix0, y_top, iz1, x0, y_base, z1, x1, y_base, z1, sr*0.95f, sg*0.95f, sb*0.95f);
-      add_quad(ix0, y_top, iz1, ix0, y_top, iz0, x0, y_base, z0, x0, y_base, z1, sr*0.85f, sg*0.85f, sb*0.85f);
-      add_quad(ix1, y_top, iz0, ix1, y_top, iz1, x1, y_base, z1, x1, y_base, z0, sr*0.9f, sg*0.9f, sb*0.9f);
+      // two triangles: 00-10-11 and 00-11-01
+      auto add_tri = [&](unsigned a, unsigned b, unsigned c) {
+        float e1x = verts[b].x - verts[a].x;
+        float e1y = verts[b].y - verts[a].y;
+        float e1z = verts[b].z - verts[a].z;
+        float e2x = verts[c].x - verts[a].x;
+        float e2y = verts[c].y - verts[a].y;
+        float e2z = verts[c].z - verts[a].z;
+        float fx, fy, fz;
+        cross(e1x, e1y, e1z, e2x, e2y, e2z, fx, fy, fz);
+        nx[a] += fx; ny[a] += fy; nz[a] += fz;
+        nx[b] += fx; ny[b] += fy; nz[b] += fz;
+        nx[c] += fx; ny[c] += fy; nz[c] += fz;
+        indices.push_back(a);
+        indices.push_back(b);
+        indices.push_back(c);
+      };
+      add_tri(i00, i10, i11);
+      add_tri(i00, i11, i01);
     }
+  }
+
+  for (size_t i = 0; i < verts.size(); ++i) {
+    float x = nx[i], y = ny[i], z = nz[i];
+    normalize(x, y, z);
+    verts[i].nx = x;
+    verts[i].ny = y;
+    verts[i].nz = z;
   }
 
   index_count = static_cast<int>(indices.size());

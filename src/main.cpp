@@ -88,47 +88,51 @@ int main(int argc, char* argv[]) {
     axioth::HeightmapMesh land_mesh;
     land_mesh.build(map, &biomes);
 
-    // Place a handful of L-system trees on high cells
+    // Diverse L-system trees (multiple species + colours)
     struct PlacedTree {
       axioth::TreeMesh mesh;
     };
     std::vector<PlacedTree> trees;
 
-    axioth::LSystemParams tree_params;
-    tree_params.iterations = 3;
-    tree_params.angle_deg = 22.0f;
-    tree_params.length = 1.4f;
-    tree_params.length_falloff = 0.72f;
-    tree_params.radius = 0.22f;
-    tree_params.radius_falloff = 0.62f;
-    tree_params.axiom = "F";
+    static const axioth::TreeSpecies species_cycle[] = {
+      axioth::TreeSpecies::Classic,
+      axioth::TreeSpecies::Bushy,
+      axioth::TreeSpecies::TallSpire,
+      axioth::TreeSpecies::Twisted,
+      axioth::TreeSpecies::Fern,
+    };
+    static const float species_colors[][3] = {
+      {0.28f, 0.55f, 0.42f},
+      {0.40f, 0.35f, 0.55f},
+      {0.50f, 0.42f, 0.22f},
+      {0.22f, 0.48f, 0.50f},
+      {0.30f, 0.52f, 0.28f},
+    };
 
-    // Deterministic placement: walk a sparse grid, plant on high enough cells
     int planted = 0;
-    for (int z = 4; z < map.size_z - 4 && planted < 12; z += 5) {
-      for (int x = 4; x < map.size_x - 4 && planted < 12; x += 5) {
+    for (int z = 3; z < map.size_z - 3 && planted < 18; z += 4) {
+      for (int x = 3; x < map.size_x - 3 && planted < 18; x += 4) {
         int h = map.height_at(x, z);
-        if (h < 3) continue;
+        if (h < 2) continue;
         float wx = (x + 0.5f) * map.cell_size;
         float wy = map.world_height_at(x, z);
         float wz = (z + 0.5f) * map.cell_size;
 
-        // Slight variation of parameters by position
-        axioth::LSystemParams p = tree_params;
-        p.angle_deg = 18.0f + (x % 7) * 1.5f;
-        p.length = 1.1f + (z % 5) * 0.12f;
-        p.iterations = 3;
-
+        int si = planted % 5;
+        auto species = species_cycle[si];
+        auto p = axioth::params_for_species(species, static_cast<unsigned>(x * 17 + z * 31 + planted));
         auto segs = axioth::derive_tree(p, wx, wy, wz);
         PlacedTree t;
-        // Classic CGI tree colours – muted cyan / teal trunk
-        float shade = 0.7f + (planted % 3) * 0.1f;
-        t.mesh.build(segs, 0.25f * shade, 0.55f * shade, 0.45f * shade, 6);
+        float tint = 0.85f + 0.2f * ((x + z) % 5) / 4.0f;
+        t.mesh.build(segs,
+                     species_colors[si][0] * tint,
+                     species_colors[si][1] * tint,
+                     species_colors[si][2] * tint, 6);
         trees.push_back(std::move(t));
         ++planted;
       }
     }
-    std::cout << "Planted " << planted << " L-system trees\n";
+    std::cout << "Planted " << planted << " L-system trees (5 species)\n";
 
     axioth::Camera camera;
     const float world_size = map.size_x * map.cell_size;

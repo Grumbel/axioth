@@ -4,40 +4,49 @@
 
 #include <string>
 #include <vector>
-#include <cmath>
 
 namespace axioth {
 
-// One branch segment produced by the turtle.
 struct Segment {
-  float ox, oy, oz;       // origin
-  float dx, dy, dz;       // unit direction
+  float ox, oy, oz;
+  float dx, dy, dz;
   float length;
-  float radius0;          // at base
-  float radius1;          // at tip
+  float radius0;
+  float radius1;
   int   depth;
-  int   parent;           // index in segments, -1 = root
+  int   parent;
 };
 
 struct LSystemParams {
   std::string axiom = "F";
-  // Simple deterministic rules for a classic 3D tree
-  // F → F[+F]F[-F]F   (with pitch/roll variants)
-  // We hard-code a few nice defaults; later these become editable strings.
+  // Production for 'F' only for now; other symbols pass through.
+  // Include + - & ^ \ / [ ] for full 3D branching.
+  std::string rule_F = "F[+F]F[-F]F";
   int   iterations = 3;
   float angle_deg  = 25.0f;
   float length     = 1.2f;
   float length_falloff = 0.75f;
   float radius     = 0.18f;
   float radius_falloff = 0.65f;
-  float tropism    = 0.0f; // optional upward bias later
+  // Optional secondary rule for variation
+  std::string rule_X; // if non-empty, X is rewritten too; axiom may use X
 };
 
-// Derive a segment list from a classic 3D turtle interpretation.
+// Preset “species” for visual variety
+enum class TreeSpecies {
+  Classic,      // planar-ish F[+F]F[-F]F
+  Bushy,        // more branches, wider angle
+  TallSpire,    // fewer side branches, steeper
+  Twisted,      // uses roll in the rule
+  Fern,         // asymmetric
+  Count
+};
+
+LSystemParams params_for_species(TreeSpecies s, unsigned variation_seed = 0);
+
 std::vector<Segment> derive_tree(const LSystemParams& params,
                                  float root_x, float root_y, float root_z);
 
-// Build a simple faceted-cylinder mesh from segments (pos + normal + color).
 struct TreeMesh {
   unsigned vao = 0;
   unsigned vbo = 0;
