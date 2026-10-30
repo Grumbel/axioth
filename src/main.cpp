@@ -11,6 +11,7 @@
 #include "world/biome_grid.hpp"
 #include "world/ray_heightmap.hpp"
 #include "procedural/lsystem.hpp"
+#include "procedural/primitives.hpp"
 #include "procedural/metaballs.hpp"
 
 #include <SDL3/SDL.h>
@@ -125,6 +126,7 @@ int main(int argc, char* argv[]) {
           species, static_cast<unsigned>(plant_count * 97 + 13));
       axioth::GrowingTree gt;
       gt.segments = axioth::derive_tree(p, wx, wy, wz);
+      gt.root_x = wx; gt.root_y = wy; gt.root_z = wz;
       gt.r = species_colors[si][0];
       gt.g = species_colors[si][1];
       gt.b = species_colors[si][2];
@@ -161,7 +163,27 @@ int main(int argc, char* argv[]) {
       }
     }
 
+    // A few blocky CGI robots on the landscape
+    std::vector<axioth::PrimMesh> robots;
+    {
+      int n = 0;
+      for (int z = 8; z < map.size_z - 8 && n < 4; z += 10) {
+        for (int x = 8; x < map.size_x - 8 && n < 4; x += 10) {
+          if (map.height_at(x, z) < 1) continue;
+          float wx = (x + 0.5f) * map.cell_size;
+          float wy = map.world_height_at(x, z);
+          float wz = (z + 0.5f) * map.cell_size;
+          float scale = 0.9f + (n % 3) * 0.25f;
+          robots.push_back(axioth::PrimMesh::robot(wx, wy, wz, scale,
+              0.65f + n*0.05f, 0.68f, 0.72f));
+          ++n;
+        }
+      }
+      std::cout << "Placed " << n << " geometric robots\n";
+    }
+
     axioth::Camera camera;
+
     const float world_size = map.size_x * map.cell_size;
 
     // Floating metaball cluster above the landscape centre
@@ -205,6 +227,7 @@ int main(int argc, char* argv[]) {
               << "  E / F / Left mouse / Gamepad X – plant tree at look point\n"
               << "  Tree grows in a wave from the ground\n"
               << "  Floating metaball cluster drifts above the centre\n"
+              << "  R – shake nearest tree in view\n"
               << "  ESC / Start – quit\n";
 
     using clock = std::chrono::steady_clock;
@@ -233,6 +256,32 @@ int main(int argc, char* argv[]) {
           std::cout << "No ground under the crosshair\n";
         }
       }
+
+      // R / Gamepad Y – shake nearest tree in front of the player
+      static bool r_was = false;
+      bool r_now = window.key_down(SDL_SCANCODE_R);
+      // also check gamepad North (Y / Triangle) roughly via re-reading
+      if (r_now && !r_was) {
+        int best = -1;
+        float best_d = 12.0f * 12.0f;
+        float px = camera.pos_x + camera.fwd_x * 3.0f;
+        float pz = camera.pos_z + camera.fwd_z * 3.0f;
+        for (int i = 0; i < static_cast<int>(trees.size()); ++i) {
+          float d2 = trees[static_cast<size_t>(i)].dist2_to(px, camera.pos_y, pz);
+          // prefer trees roughly in look direction
+          float to_x = trees[static_cast<size_t>(i)].root_x - camera.pos_x;
+          float to_z = trees[static_cast<size_t>(i)].root_z - camera.pos_z;
+          float tlen = std::sqrt(to_x*to_x + to_z*to_z) + 1e-4f;
+          float align = (to_x * camera.fwd_x + to_z * camera.fwd_z) / tlen;
+          if (align < 0.2f) continue;
+          if (d2 < best_d) { best_d = d2; best = i; }
+        }
+        if (best >= 0) {
+          trees[static_cast<size_t>(best)].trigger_shake(1.2f);
+          std::cout << "Tree shakes\n";
+        }
+      }
+      r_was = r_now;
 
       for (auto& t : trees)
         t.update(dt);
@@ -285,12 +334,15 @@ int main(int argc, char* argv[]) {
       land_mesh.draw();
       for (auto& t : trees)
         t.draw();
+      for (auto& rob : robots)
+        rob.draw();
       mmesh.draw();
 
       window.swap();
     }
 
     for (auto& t : trees) t.mesh.destroy();
+    for (auto& rob : robots) rob.destroy();
     mmesh.destroy();
     land_mesh.destroy();
   } catch (const std::exception& e) {

@@ -1,21 +1,23 @@
 # TODO / Handoff
 
 ## Current tip
-Coarse terraced tile grid + player point light.
+Tree shake (R) + geometric robots. Continuous flat-shaded heightmap.
 
 **Base commit for this work line:** 3eceb58
 
-## Recent
-- **Ground**: discrete terraced tiles (cell_size 4, height_scale 2), flat tops,
-  vertical sides, dark edge rims so the grid is clearly visible — not smooth.
-- **Player light**: point light at camera position, range ~22, warm white;
-  ambient lowered so the light reads on the landscape.
+## Features
+- Continuous heightmap, flat shaded, coarse tiles
+- Plant trees with wave growth; random branch bends
+- **R** shakes nearest tree in view (decaying lateral sway)
+- Blocky CGI robots from box primitives
+- Metaballs, biomes, player point light
 
 ## Controls
 - Plant: E / F / LMB / Gamepad X
-- FPS movement + look
+- Shake: R
+- FPS move / look
 
 ## Next
-- Tree shake, ImGui, robots/tanks
+- ImGui, Tron tanks, tunnels
 
 Update after every meaningful step.

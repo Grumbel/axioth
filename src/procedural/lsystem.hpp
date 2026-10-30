@@ -4,6 +4,7 @@
 
 #include <string>
 #include <vector>
+#include <cmath>
 
 namespace axioth {
 
@@ -49,28 +50,42 @@ struct TreeMesh {
   unsigned ebo = 0;
   int index_count = 0;
 
-  // growth in [0,1]: branches appear by depth and lengthen (wave grow).
+  // shake_amp / shake_phase: lateral sway, stronger on higher branches
   void build(const std::vector<Segment>& segs,
              float r, float g, float b,
              float growth = 1.0f,
+             float shake_amp = 0.0f,
+             float shake_phase = 0.0f,
              int sides = 6);
   void destroy();
   void draw() const;
 };
 
-// A tree that can grow over time after placement.
 struct GrowingTree {
   std::vector<Segment> segments;
   TreeMesh mesh;
-  float growth = 0.0f;       // 0..1
-  float grow_speed = 0.35f;  // units per second
+  float root_x = 0, root_y = 0, root_z = 0;
+  float growth = 0.0f;
+  float grow_speed = 0.35f;
   float r = 0.3f, g = 0.5f, b = 0.4f;
   bool finished = false;
-  int last_built_bucket = -1; // rebuild when growth crosses buckets
+  int last_built_bucket = -1;
 
+  float shake_amp = 0.0f;
+  float shake_phase = 0.0f;
+  int last_shake_bucket = -1;
+
+  void trigger_shake(float strength = 1.0f);
   void update(float dt);
   void rebuild_mesh();
   void draw() const { mesh.draw(); }
+
+  // Rough radius for picking
+  float pick_radius() const { return 2.5f; }
+  float dist2_to(float x, float y, float z) const {
+    float dx = x - root_x, dy = y - root_y, dz = z - root_z;
+    return dx*dx + dy*dy + dz*dz;
+  }
 };
 
 } // namespace axioth

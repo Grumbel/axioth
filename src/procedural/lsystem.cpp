@@ -223,6 +223,8 @@ std::vector<Segment> derive_tree(const LSystemParams& params,
 void TreeMesh::build(const std::vector<Segment>& segs,
                      float cr, float cg, float cb,
                      float growth,
+                     float shake_amp,
+                     float shake_phase,
                      int sides) {
   destroy();
   if (segs.empty()) return;
@@ -234,20 +236,18 @@ void TreeMesh::build(const std::vector<Segment>& segs,
     max_depth = std::max(max_depth, s.depth);
   const float depth_span = static_cast<float>(max_depth + 1);
 
-  // Effective length scale and origin per segment (wave grow by depth)
   std::vector<float> len_scale(segs.size(), 0.0f);
   std::vector<float> ox(segs.size()), oy(segs.size()), oz(segs.size());
 
   for (size_t i = 0; i < segs.size(); ++i) {
     const Segment& s = segs[i];
-    float start = s.depth / depth_span;
-    float end   = (s.depth + 1) / depth_span;
+    float start_g = s.depth / depth_span;
+    float end_g   = (s.depth + 1) / depth_span;
     float local = 0.0f;
-    if (growth <= start) local = 0.0f;
-    else if (growth >= end) local = 1.0f;
+    if (growth <= start_g) local = 0.0f;
+    else if (growth >= end_g) local = 1.0f;
     else {
-      float t = (growth - start) / (end - start);
-      // smoothstep
+      float t = (growth - start_g) / (end_g - start_g);
       local = t * t * (3.0f - 2.0f * t);
     }
     len_scale[i] = local;
@@ -262,6 +262,14 @@ void TreeMesh::build(const std::vector<Segment>& segs,
       ox[i] = s.ox;
       oy[i] = s.oy;
       oz[i] = s.oz;
+    }
+
+    // Lateral shake — stronger higher up
+    if (shake_amp > 1e-4f) {
+      float w = shake_amp * (0.15f + s.depth * 0.35f);
+      float ph = shake_phase + s.depth * 0.85f;
+      ox[i] += std::sin(ph) * w;
+      oz[i] += std::cos(ph * 1.3f) * w * 0.7f;
     }
   }
 
@@ -372,23 +380,44 @@ void TreeMesh::draw() const {
   gl::BindVertexArray(0);
 }
 
+void GrowingTree::trigger_shake(float strength) {
+  shake_amp = std::max(shake_amp, strength);
+}
+
 void GrowingTree::update(float dt) {
-  if (finished) return;
-  growth += grow_speed * dt;
-  if (growth >= 1.0f) {
-    growth = 1.0f;
-    finished = true;
+  bool need_rebuild = false;
+
+  if (!finished) {
+    growth += grow_speed * dt;
+    if (growth >= 1.0f) {
+      growth = 1.0f;
+      finished = true;
+      need_rebuild = true;
+    }
+    int bucket = static_cast<int>(growth * 48.0f);
+    if (bucket != last_built_bucket) {
+      last_built_bucket = bucket;
+      need_rebuild = true;
+    }
   }
-  // Rebuild a few times per growth for smooth wave (bucket by 1/48)
-  int bucket = static_cast<int>(growth * 48.0f);
-  if (bucket != last_built_bucket || finished) {
-    last_built_bucket = bucket;
+
+  if (shake_amp > 0.001f) {
+    shake_phase += dt * 14.0f;
+    shake_amp *= std::exp(-dt * 2.2f); // decay
+    if (shake_amp < 0.01f) shake_amp = 0.0f;
+    int sb = static_cast<int>(shake_phase * 8.0f);
+    if (sb != last_shake_bucket || shake_amp == 0.0f) {
+      last_shake_bucket = sb;
+      need_rebuild = true;
+    }
+  }
+
+  if (need_rebuild)
     rebuild_mesh();
-  }
 }
 
 void GrowingTree::rebuild_mesh() {
-  mesh.build(segments, r, g, b, growth, 6);
+  mesh.build(segments, r, g, b, growth, shake_amp, shake_phase, 6);
 }
 
 } // namespace axioth

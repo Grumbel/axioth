@@ -34,6 +34,8 @@ add_executable(axioth
   src/procedural/lsystem.hpp
   src/procedural/metaballs.cpp
   src/procedural/metaballs.hpp
+  src/procedural/primitives.cpp
+  src/procedural/primitives.hpp
 )
 
 target_include_directories(axioth PRIVATE
