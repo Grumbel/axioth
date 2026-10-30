@@ -64,8 +64,8 @@ Heightmap Heightmap::generate_sentinel_like(int size, unsigned seed) {
   Heightmap map;
   map.size_x = size;
   map.size_z = size;
-  map.cell_size = 4.0f;
-  map.height_scale = 2.0f;
+  map.cell_size = 8.0f;   // large visible tiles
+  map.height_scale = 3.0f; // taller steps for big cells
   map.heights.resize(static_cast<size_t>(size * size), 0);
 
   for (int z = 0; z < size; ++z) {
@@ -95,6 +95,62 @@ Heightmap Heightmap::generate_sentinel_like(int size, unsigned seed) {
       map.heights[static_cast<size_t>(z * size + x)] = h;
     }
   }
+
+  // Carve canyon / cave-floor channels into the heightmap (deep meanders).
+  // Pure heightfields can't overhang; deep trenches + low floors read as caves.
+  auto carve_path = [&](int x0, int z0, int x1, int z1, int floor_h, int width) {
+    int steps = std::max(std::abs(x1 - x0), std::abs(z1 - z0)) * 2 + 1;
+    for (int s = 0; s <= steps; ++s) {
+      float t = s / static_cast<float>(std::max(steps, 1));
+      float fx = x0 + (x1 - x0) * t;
+      float fz = z0 + (z1 - z0) * t;
+      // gentle meander
+      float nx = -(z1 - z0);
+      float nz =  (x1 - x0);
+      float nlen = std::sqrt(nx*nx + nz*nz) + 1e-4f;
+      nx /= nlen; nz /= nlen;
+      float wobble = std::sin(t * 6.28318f * 2.0f) * 1.5f;
+      int cx = static_cast<int>(fx + nx * wobble + 0.5f);
+      int cz = static_cast<int>(fz + nz * wobble + 0.5f);
+      for (int dz = -width; dz <= width; ++dz) {
+        for (int dx = -width; dx <= width; ++dx) {
+          int x = cx + dx;
+          int z = cz + dz;
+          if (x < 1 || z < 1 || x >= size - 1 || z >= size - 1) continue;
+          float d = std::sqrt(float(dx*dx + dz*dz));
+          if (d > width + 0.1f) continue;
+          int& hh = map.heights[static_cast<size_t>(z * size + x)];
+          int target = floor_h;
+          if (d > width - 1.0f) target = std::max(floor_h, hh - 2); // soft rim
+          if (hh > target) hh = target;
+        }
+      }
+    }
+  };
+
+  // Several cave/canyon runs across the world
+  carve_path(4, size/2, size - 5, size/2 - 3, 0, 2);
+  carve_path(size/3, 4, size/3 + 2, size - 5, 0, 2);
+  carve_path(size/2, size/4, size - 6, size*2/3, 1, 2);
+  carve_path(6, size*2/3, size/2, size - 5, 0, 1);
+
+  // Sink a few "cavern" bowls
+  for (int i = 0; i < 5; ++i) {
+    int cx = 8 + (i * 17 + seed) % (size - 16);
+    int cz = 8 + (i * 23 + seed * 3) % (size - 16);
+    int rad = 3 + (i % 3);
+    for (int z = cz - rad; z <= cz + rad; ++z) {
+      for (int x = cx - rad; x <= cx + rad; ++x) {
+        if (x < 1 || z < 1 || x >= size-1 || z >= size-1) continue;
+        float d = std::sqrt(float((x-cx)*(x-cx) + (z-cz)*(z-cz)));
+        if (d > rad) continue;
+        int& hh = map.heights[static_cast<size_t>(z * size + x)];
+        int target = (d < rad * 0.5f) ? 0 : 1;
+        if (hh > target) hh = target;
+      }
+    }
+  }
+
   return map;
 }
 

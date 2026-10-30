@@ -14,7 +14,7 @@ struct Camera {
   float yaw   = -90.0f;
   float pitch = -20.0f;
 
-  float move_speed = 12.0f;
+  float move_speed = 28.0f;
 
   float fwd_x = 0.0f, fwd_y = 0.0f, fwd_z = -1.0f;
   float right_x = 1.0f, right_y = 0.0f, right_z = 0.0f;

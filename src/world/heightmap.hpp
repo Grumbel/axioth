@@ -12,8 +12,8 @@ namespace axioth {
 struct Heightmap {
   int size_x = 0;
   int size_z = 0;
-  float cell_size = 4.0f;
-  float height_scale = 2.0f;
+  float cell_size = 8.0f;
+  float height_scale = 3.0f;
   std::vector<int> heights;
 
   int height_at(int x, int z) const {

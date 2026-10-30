@@ -59,7 +59,7 @@ void main() {
   vec3 to_p = u_point_pos - v_world_pos;
   float dist = length(to_p);
   vec3 ldir = to_p / max(dist, 1e-4);
-  float atten = clamp(1.0 - dist / 22.0, 0.0, 1.0);
+  float atten = clamp(1.0 - dist / 55.0, 0.0, 1.0);
   atten = atten * atten;
   float pnd = max(dot(n, ldir), 0.0);
   lit += v_color * u_point_color * pnd * atten * 1.4;
@@ -92,7 +92,7 @@ int main(int argc, char* argv[]) {
       throw std::runtime_error("Failed to compile shader");
     }
 
-    axioth::Heightmap map = axioth::Heightmap::generate_sentinel_like(48, 2026);
+    axioth::Heightmap map = axioth::Heightmap::generate_sentinel_like(64, 2026);
     axioth::BiomeGrid biomes;
     biomes.resize(map.size_x, map.size_z);
     biomes.fill_branching_maze(2026u, 0);
@@ -182,10 +182,10 @@ int main(int argc, char* argv[]) {
             ++n_robot;
           } else if (key == 1 && h >= 2 && n_tank < 5) {
             float yaw = static_cast<float>((x * 30 + z * 17) % 360);
-            props.push_back(axioth::PrimMesh::tank(wx, wy, wz, yaw, 1.0f + (n_tank%2)*0.3f));
+            props.push_back(axioth::PrimMesh::tank(wx, wy, wz, yaw, 1.5f + (n_tank%2)*0.5f));
             ++n_tank;
           } else if (key == 2 && h >= 3 && n_tower < 5) {
-            props.push_back(axioth::PrimMesh::beacon_tower(wx, wy, wz, 8.0f + (n_tower%3)*4.0f));
+            props.push_back(axioth::PrimMesh::beacon_tower(wx, wy, wz, 14.0f + (n_tower%3)*8.0f));
             ++n_tower;
           } else if (key == 3 && h >= 2 && n_crystal < 8) {
             props.push_back(axioth::PrimMesh::crystal(wx, wy + 1.5f, wz, 0.8f + (n_crystal%4)*0.35f));
@@ -196,17 +196,17 @@ int main(int argc, char* argv[]) {
 
       // Tunnel corridor across the map (elevated archway)
       {
-        float ty = 6.0f;
+        float ty = 4.0f;
         float tz = map.size_z * map.cell_size * 0.35f;
-        for (int i = 0; i < 10; ++i) {
-          float tx = 8.0f + i * 7.0f;
-          props.push_back(axioth::PrimMesh::tunnel_segment(tx, ty, tz, 6.5f, 3.2f, 0.0f));
+        for (int i = 0; i < 14; ++i) {
+          float tx = 16.0f + i * 12.0f;
+          props.push_back(axioth::PrimMesh::tunnel_segment(tx, ty, tz, 11.0f, 4.5f, 0.0f));
         }
         // branch tunnel
         float bx = map.size_x * map.cell_size * 0.55f;
-        for (int i = 0; i < 6; ++i) {
-          float bz = 12.0f + i * 7.0f;
-          props.push_back(axioth::PrimMesh::tunnel_segment(bx, ty + 1.0f, bz, 6.5f, 2.8f, 90.0f));
+        for (int i = 0; i < 10; ++i) {
+          float bz = 20.0f + i * 12.0f;
+          props.push_back(axioth::PrimMesh::tunnel_segment(bx, ty + 1.0f, bz, 11.0f, 4.0f, 90.0f));
         }
       }
 
@@ -214,8 +214,8 @@ int main(int argc, char* argv[]) {
       {
         float cx = map.size_x * map.cell_size * 0.5f;
         float cz = map.size_z * map.cell_size * 0.65f;
-        props.push_back(axioth::PrimMesh::portal_ring(cx, 12.0f, cz, 4.0f, 0.0f));
-        props.push_back(axioth::PrimMesh::portal_ring(cx + 20.0f, 16.0f, cz - 15.0f, 3.0f, 35.0f));
+        props.push_back(axioth::PrimMesh::portal_ring(cx, 18.0f, cz, 6.0f, 0.0f));
+        props.push_back(axioth::PrimMesh::portal_ring(cx + 40.0f, 24.0f, cz - 30.0f, 5.0f, 35.0f));
       }
 
       // Extra tanks in a formation
@@ -223,8 +223,8 @@ int main(int argc, char* argv[]) {
         float fx = map.size_x * map.cell_size * 0.25f;
         float fz = map.size_z * map.cell_size * 0.7f;
         float fy = map.height_at_world(fx, fz);
-        for (int i = 0; i < 3; ++i) {
-          props.push_back(axioth::PrimMesh::tank(fx + i * 6.0f, fy, fz, 200.0f + i * 15.0f, 1.2f));
+        for (int i = 0; i < 4; ++i) {
+          props.push_back(axioth::PrimMesh::tank(fx + i * 12.0f, fy, fz, 200.0f + i * 15.0f, 1.8f));
         }
       }
 
@@ -268,8 +268,8 @@ int main(int argc, char* argv[]) {
     float meta_time = 0.0f;
 
     camera.pos_x = world_size * 0.5f;
-    camera.pos_y = 18.0f;
-    camera.pos_z = world_size * 0.5f + 28.0f;
+    camera.pos_y = 35.0f;
+    camera.pos_z = world_size * 0.5f + 55.0f;
     camera.yaw = -90.0f;
     camera.pitch = -25.0f;
     camera.update_vectors();
@@ -364,7 +364,7 @@ int main(int argc, char* argv[]) {
 
       float view[16], proj[16], mvp[16];
       camera.view_matrix(view);
-      axioth::Camera::perspective(60.0f, window.aspect(), 0.1f, 500.0f, proj);
+      axioth::Camera::perspective(60.0f, window.aspect(), 0.2f, 2000.0f, proj);
       for (int c = 0; c < 4; ++c) {
         for (int r = 0; r < 4; ++r) {
           mvp[c * 4 + r] =
