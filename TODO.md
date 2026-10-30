@@ -4,7 +4,7 @@
 Project renamed to **Axioth**. Phase 0 skeleton in place (window + context + free-fly camera + clear).
 Name candidates preserved in `docs/name-candidates.md`.
 
-**Base commit for this work line:** (recorded after first commit of the Axioth stack)
+**Base commit for this work line:** 3eceb58
 
 > Note: Previous “cgi-world” bundles used base a9fa806. The intermediate first bundle was deleted; this is a clean restart of the stack under the final name while preserving all content and decisions.
 
