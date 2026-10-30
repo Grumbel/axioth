@@ -44,12 +44,25 @@ in vec3 v_world_pos;
 uniform vec3 u_light_dir;
 uniform vec3 u_ambient;
 uniform vec3 u_light_color;
+uniform vec3 u_point_pos;
+uniform vec3 u_point_color;
+// range fixed in shader
 out vec4 frag_color;
 void main() {
   vec3 n = normalize(v_normal);
   float ndotl = max(dot(n, normalize(-u_light_dir)), 0.0);
-  float wrap = ndotl * 0.7 + 0.3;
+  float wrap = ndotl * 0.55 + 0.25;
   vec3 lit = v_color * (u_ambient + u_light_color * wrap);
+
+  // Player point light
+  vec3 to_p = u_point_pos - v_world_pos;
+  float dist = length(to_p);
+  vec3 ldir = to_p / max(dist, 1e-4);
+  float atten = clamp(1.0 - dist / 22.0, 0.0, 1.0);
+  atten = atten * atten;
+  float pnd = max(dot(n, ldir), 0.0);
+  lit += v_color * u_point_color * pnd * atten * 1.4;
+
   frag_color = vec4(lit, 1.0);
 }
 )";
@@ -259,8 +272,11 @@ int main(int argc, char* argv[]) {
       shader.use();
       shader.set_mat4("u_mvp", mvp);
       shader.set_vec3("u_light_dir", 0.35f, -0.85f, 0.25f);
-      shader.set_vec3("u_ambient", 0.18f, 0.20f, 0.28f);
-      shader.set_vec3("u_light_color", 0.95f, 0.92f, 0.85f);
+      shader.set_vec3("u_ambient", 0.10f, 0.12f, 0.18f);  // darker ambient so point light reads
+      shader.set_vec3("u_light_color", 0.55f, 0.55f, 0.60f);
+      // Light around the player (camera)
+      shader.set_vec3("u_point_pos", camera.pos_x, camera.pos_y, camera.pos_z);
+      shader.set_vec3("u_point_color", 0.95f, 0.92f, 0.80f);
 
       land_mesh.draw();
       for (auto& t : trees)

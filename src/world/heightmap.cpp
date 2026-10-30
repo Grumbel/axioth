@@ -40,15 +40,15 @@ Heightmap Heightmap::generate_sentinel_like(int size, unsigned seed) {
   Heightmap map;
   map.size_x = size;
   map.size_z = size;
-  map.cell_size = 2.0f;
-  map.height_scale = 1.5f;
+  map.cell_size = 4.0f;     // coarse visible tiles
+  map.height_scale = 2.0f;  // clear vertical steps
   map.heights.resize(static_cast<size_t>(size * size), 0);
 
   for (int z = 0; z < size; ++z) {
     for (int x = 0; x < size; ++x) {
       float n = 0.0f;
       float amp = 1.0f;
-      float freq = 1.0f / 12.0f;
+      float freq = 1.0f / 10.0f;
       for (int o = 0; o < 4; ++o) {
         float fx = x * freq;
         float fz = z * freq;
@@ -65,12 +65,12 @@ Heightmap Heightmap::generate_sentinel_like(int size, unsigned seed) {
         float cd = c + (d - c) * sx;
         n += (ab + (cd - ab) * sz) * amp;
         amp *= 0.45f;
-        freq *= 2.1f;
+        freq *= 2.0f;
       }
-      int h = std::clamp(static_cast<int>(std::floor(n * 9.0f)), 0, 8);
+      int h = std::clamp(static_cast<int>(std::floor(n * 8.0f)), 0, 7);
       float dx = (x - size * 0.5f) / (size * 0.5f);
       float dz = (z - size * 0.5f) / (size * 0.5f);
-      if (std::sqrt(dx*dx + dz*dz) < 0.35f) h = std::max(h, 3);
+      if (std::sqrt(dx*dx + dz*dz) < 0.3f) h = std::max(h, 2);
       map.heights[static_cast<size_t>(z * size + x)] = h;
     }
   }
@@ -80,109 +80,101 @@ Heightmap Heightmap::generate_sentinel_like(int size, unsigned seed) {
 void HeightmapMesh::build(const Heightmap& map, const BiomeGrid* biomes) {
   destroy();
 
-  // Continuous heightfield:
-  // - vertices on the (size_x+1) × (size_z+1) corner grid
-  // - each cell is one quad with four corner heights (slopes, not blocks)
+  // Terraced tiles: flat top per cell + vertical walls between different heights.
+  // Small gap / edge darkening so the grid reads clearly.
   struct Vertex {
     float x, y, z;
     float nx, ny, nz;
     float r, g, b;
   };
 
-  const int vx = map.size_x + 1;
-  const int vz = map.size_z + 1;
-  const float cs = map.cell_size;
-  const float max_h = 8.0f;
-
-  std::vector<Vertex> verts(static_cast<size_t>(vx * vz));
+  std::vector<Vertex> verts;
   std::vector<unsigned> indices;
-  indices.reserve(static_cast<size_t>(map.size_x * map.size_z * 6));
 
-  // Position + colour per corner (colour from dominant / average cell)
-  for (int cz = 0; cz < vz; ++cz) {
-    for (int cx = 0; cx < vx; ++cx) {
-      float y = map.corner_height(cx, cz);
-      float wx = cx * cs;
-      float wz = cz * cs;
+  const float cs = map.cell_size;
+  const float hs = map.height_scale;
+  const float max_h = 7.0f;
+  // Inset top slightly so tile edges form a visible groove
+  const float inset = cs * 0.04f;
 
-      // Colour: average of touching cells' biome colours
-      float r = 0, g = 0, b = 0;
-      int n = 0;
-      auto acc_cell = [&](int x, int z) {
-        if (x < 0 || z < 0 || x >= map.size_x || z >= map.size_z) return;
-        float cr, cg, cb;
-        int h = map.height_at(x, z);
-        if (biomes && biomes->size_x == map.size_x && biomes->size_z == map.size_z) {
-          BiomeGrid::color_for(biomes->at(x, z), h / max_h, cr, cg, cb);
-          bool light = ((x + z) & 1) == 0;
-          float ch = light ? 1.04f : 0.96f;
-          cr *= ch; cg *= ch; cb *= ch;
-        } else {
-          float shade = 0.55f + h * 0.045f;
-          bool light = ((x + z) & 1) == 0;
-          if (light) { cr = 0.16f*shade; cg = 0.58f*shade; cb = 0.68f*shade; }
-          else       { cr = 0.07f*shade; cg = 0.22f*shade; cb = 0.32f*shade; }
-        }
-        r += cr; g += cg; b += cb;
-        ++n;
-      };
-      acc_cell(cx - 1, cz - 1);
-      acc_cell(cx,     cz - 1);
-      acc_cell(cx - 1, cz);
-      acc_cell(cx,     cz);
-      if (n > 0) { r /= n; g /= n; b /= n; }
-      else { r = g = b = 0.2f; }
-
-      verts[static_cast<size_t>(cz * vx + cx)] = {
-        wx, y, wz, 0, 1, 0, r, g, b
-      };
+  auto color_for_cell = [&](int x, int z, int h, float& r, float& g, float& b) {
+    if (biomes && biomes->size_x == map.size_x && biomes->size_z == map.size_z) {
+      BiomeGrid::color_for(biomes->at(x, z), h / max_h, r, g, b);
+    } else {
+      float shade = 0.55f + h * 0.05f;
+      bool light = ((x + z) & 1) == 0;
+      if (light) { r = 0.16f*shade; g = 0.58f*shade; b = 0.68f*shade; }
+      else       { r = 0.07f*shade; g = 0.22f*shade; b = 0.32f*shade; }
     }
-  }
+    // Stronger residual chequer so tiles read even within a biome
+    bool light = ((x + z) & 1) == 0;
+    float ch = light ? 1.08f : 0.90f;
+    r *= ch; g *= ch; b *= ch;
+  };
 
-  // Normals from neighbouring quads (accumulate then normalize)
-  std::vector<float> nx(static_cast<size_t>(vx * vz), 0.0f);
-  std::vector<float> ny(static_cast<size_t>(vx * vz), 0.0f);
-  std::vector<float> nz(static_cast<size_t>(vx * vz), 0.0f);
-
-  auto vid = [&](int cx, int cz) -> unsigned {
-    return static_cast<unsigned>(cz * vx + cx);
+  auto add_quad = [&](float x0, float y0, float z0,
+                      float x1, float y1, float z1,
+                      float x2, float y2, float z2,
+                      float x3, float y3, float z3,
+                      float r, float g, float b) {
+    float e1x = x1-x0, e1y = y1-y0, e1z = z1-z0;
+    float e2x = x2-x0, e2y = y2-y0, e2z = z2-z0;
+    float nx, ny, nz;
+    cross(e1x, e1y, e1z, e2x, e2y, e2z, nx, ny, nz);
+    normalize(nx, ny, nz);
+    unsigned base = static_cast<unsigned>(verts.size());
+    verts.push_back({x0,y0,z0, nx,ny,nz, r,g,b});
+    verts.push_back({x1,y1,z1, nx,ny,nz, r,g,b});
+    verts.push_back({x2,y2,z2, nx,ny,nz, r,g,b});
+    verts.push_back({x3,y3,z3, nx,ny,nz, r,g,b});
+    indices.push_back(base+0); indices.push_back(base+1); indices.push_back(base+2);
+    indices.push_back(base+0); indices.push_back(base+2); indices.push_back(base+3);
   };
 
   for (int z = 0; z < map.size_z; ++z) {
     for (int x = 0; x < map.size_x; ++x) {
-      unsigned i00 = vid(x,     z);
-      unsigned i10 = vid(x + 1, z);
-      unsigned i11 = vid(x + 1, z + 1);
-      unsigned i01 = vid(x,     z + 1);
+      int h = map.height_at(x, z);
+      float y = h * hs;
+      float x0 = x * cs + inset;
+      float z0 = z * cs + inset;
+      float x1 = (x + 1) * cs - inset;
+      float z1 = (z + 1) * cs - inset;
+      // Full footprint for walls (no inset) so sides meet neighbours
+      float fx0 = x * cs, fz0 = z * cs;
+      float fx1 = (x + 1) * cs, fz1 = (z + 1) * cs;
 
-      // two triangles: 00-10-11 and 00-11-01
-      auto add_tri = [&](unsigned a, unsigned b, unsigned c) {
-        float e1x = verts[b].x - verts[a].x;
-        float e1y = verts[b].y - verts[a].y;
-        float e1z = verts[b].z - verts[a].z;
-        float e2x = verts[c].x - verts[a].x;
-        float e2y = verts[c].y - verts[a].y;
-        float e2z = verts[c].z - verts[a].z;
-        float fx, fy, fz;
-        cross(e1x, e1y, e1z, e2x, e2y, e2z, fx, fy, fz);
-        nx[a] += fx; ny[a] += fy; nz[a] += fz;
-        nx[b] += fx; ny[b] += fy; nz[b] += fz;
-        nx[c] += fx; ny[c] += fy; nz[c] += fz;
-        indices.push_back(a);
-        indices.push_back(b);
-        indices.push_back(c);
+      float r, g, b;
+      color_for_cell(x, z, h, r, g, b);
+
+      // Flat top
+      add_quad(x0, y, z0,  x1, y, z0,  x1, y, z1,  x0, y, z1,  r, g, b);
+
+      // Edge rim (dark strip between inset top and full cell) — makes grid pop
+      float er = r * 0.45f, eg = g * 0.45f, eb = b * 0.5f;
+      // -Z rim
+      add_quad(fx0, y, fz0,  fx1, y, fz0,  x1, y, z0,  x0, y, z0,  er, eg, eb);
+      // +Z rim
+      add_quad(fx1, y, fz1,  fx0, y, fz1,  x0, y, z1,  x1, y, z1,  er, eg, eb);
+      // -X rim
+      add_quad(fx0, y, fz1,  fx0, y, fz0,  x0, y, z0,  x0, y, z1,  er, eg, eb);
+      // +X rim
+      add_quad(fx1, y, fz0,  fx1, y, fz1,  x1, y, z1,  x1, y, z0,  er, eg, eb);
+
+      // Vertical sides where we are higher than the neighbour
+      float sr = r * 0.65f, sg = g * 0.65f, sb = b * 0.65f;
+
+      auto side = [&](int nx, int nz,
+                     float ax, float az, float bx, float bz) {
+        int nh = map.height_at(nx, nz);
+        if (h <= nh) return;
+        float yb = nh * hs;
+        add_quad(ax, yb, az,  bx, yb, bz,  bx, y, bz,  ax, y, az,  sr, sg, sb);
       };
-      add_tri(i00, i10, i11);
-      add_tri(i00, i11, i01);
+      side(x, z - 1, fx1, fz0, fx0, fz0); // -Z
+      side(x, z + 1, fx0, fz1, fx1, fz1); // +Z
+      side(x - 1, z, fx0, fz0, fx0, fz1); // -X
+      side(x + 1, z, fx1, fz1, fx1, fz0); // +X
     }
-  }
-
-  for (size_t i = 0; i < verts.size(); ++i) {
-    float x = nx[i], y = ny[i], z = nz[i];
-    normalize(x, y, z);
-    verts[i].nx = x;
-    verts[i].ny = y;
-    verts[i].nz = z;
   }
 
   index_count = static_cast<int>(indices.size());
@@ -199,7 +191,6 @@ void HeightmapMesh::build(const Heightmap& map, const BiomeGrid* biomes) {
   gl::BufferData(GL_ELEMENT_ARRAY_BUFFER,
                  static_cast<GLsizeiptr>(indices.size() * sizeof(unsigned)),
                  indices.data(), GL_STATIC_DRAW);
-
   const GLsizei stride = sizeof(Vertex);
   gl::EnableVertexAttribArray(0);
   gl::VertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, stride, reinterpret_cast<void*>(0));

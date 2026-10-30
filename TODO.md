@@ -1,19 +1,21 @@
 # TODO / Handoff
 
 ## Current tip
-Metaball isosurface (marching cubes) floating cluster, animated.
+Coarse terraced tile grid + player point light.
 
 **Base commit for this work line:** 3eceb58
 
-## Features
-- Continuous heightmap + biomes
-- Plant trees (E/F/LMB/Gamepad X) with wave growth
-- Multi-species L-systems
-- **Metaballs**: 4 soft balls, MC mesh at res 28, violet CGI colour, slow orbital motion, rebuild every 3 frames
+## Recent
+- **Ground**: discrete terraced tiles (cell_size 4, height_scale 2), flat tops,
+  vertical sides, dark edge rims so the grid is clearly visible — not smooth.
+- **Player light**: point light at camera position, range ~22, warm white;
+  ambient lowered so the light reads on the landscape.
+
+## Controls
+- Plant: E / F / LMB / Gamepad X
+- FPS movement + look
 
 ## Next
-- Tree shake on touch
-- ImGui
-- More world props (tanks, robots)
+- Tree shake, ImGui, robots/tanks
 
 Update after every meaningful step.
