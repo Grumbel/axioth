@@ -18,6 +18,7 @@ struct InputState {
 
   bool quit = false;
   bool mouse_captured = false;
+  bool call_koi = false;
   bool plant = false; // edge: pressed this frame
 };
 
@@ -64,6 +65,7 @@ private:
   float m_mouse_dx = 0.0f;
   float m_mouse_dy = 0.0f;
 
+  bool m_call_koi = false;
   bool m_plant_edge = false; // set on press in poll_events
   bool m_plant_held = false;
 

@@ -8,6 +8,7 @@
 #include "render/gl_loader.hpp"
 #include "render/environment.hpp"
 #include "world/heightmap.hpp"
+#include "world/sky_koi.hpp"
 #include "world/biome_grid.hpp"
 #include "world/ray_heightmap.hpp"
 #include "procedural/lsystem.hpp"
@@ -25,7 +26,7 @@ int main(int argc, char* argv[]) {
   (void)argv;
 
   try {
-    axioth::Window window("Axioth – plant trees (E / LMB)", 1280, 720);
+    axioth::Window window("Axioth – plant trees (E / LMB) · call sky koi (Q / RMB) · look (Tab)", 1280, 720);
 
     if (!axioth::gl::load()) {
       throw std::runtime_error("Failed to load required OpenGL functions");
@@ -231,6 +232,7 @@ int main(int argc, char* argv[]) {
     }
 
     axioth::Camera camera;
+    axioth::SkyKoi koi(world_size);
 
     // Floating metaball cluster (Wyvill soft-objects, fixed MC)
     axioth::MetaballField mfield;
@@ -273,6 +275,7 @@ int main(int argc, char* argv[]) {
               << "  WASD / arrows – move, Space – up, Ctrl/C – down\n"
               << "  Mouse (TAB) – look\n"
               << "  E / F / Left mouse / Gamepad X – plant tree at look point\n"
+              << "  Q / Right mouse / Gamepad Y – call a school of sky koi\n"
               << "  Tree grows in a wave from the ground\n"
               << "  Floating metaball cluster drifts above the centre\n"
               << "  R – shake nearest tree in view\n"
@@ -294,6 +297,9 @@ int main(int argc, char* argv[]) {
       if (in.quit) break;
       camera.apply_input(in, dt);
 
+      if (in.call_koi) koi.call(camera, map);
+      koi.update(dt);
+
       if (in.plant) {
         axioth::RayHit hit = axioth::raycast_heightmap(
             map,
@@ -306,10 +312,9 @@ int main(int argc, char* argv[]) {
         }
       }
 
-      // R / Gamepad Y – shake nearest tree in front of the player
+      // R – shake nearest tree in front of the player
       static bool r_was = false;
       bool r_now = window.key_down(SDL_SCANCODE_R);
-      // also check gamepad North (Y / Triangle) roughly via re-reading
       if (r_now && !r_was) {
         int best = -1;
         float best_d = 12.0f * 12.0f;
@@ -389,6 +394,8 @@ int main(int argc, char* argv[]) {
         tank.draw();
       environment.material(axioth::Environment::Material::Chrome);
       mmesh.draw();
+      environment.material(axioth::Environment::Material::Koi);
+      koi.draw(environment);
       environment.draw_sky(camera, proj, meta_time);
 
       window.swap();

@@ -16,8 +16,9 @@ public:
   void begin(const float* mvp, const Camera& camera, float cell_size);
   void draw_sky(const Camera& camera, const float* projection, float time);
 
-  enum class Material { Object, Terrain, Chrome };
+  enum class Material { Object, Terrain, Chrome, Koi };
   void material(Material type);
+  void koi_pose(const float* pose, float phase);
 
 private:
   Shader m_scene;

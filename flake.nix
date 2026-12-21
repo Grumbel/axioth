@@ -24,6 +24,7 @@
 
           buildInputs = with pkgs; [
             sdl3
+            glm
           ];
 
           cmakeFlags = [
@@ -44,6 +45,7 @@
             gcc
             gdb
             sdl3
+            glm
           ];
 
           shellHook = ''

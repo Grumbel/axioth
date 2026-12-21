@@ -14,6 +14,7 @@ if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
 endif()
 
 find_package(SDL3 REQUIRED)
+find_package(glm CONFIG REQUIRED)
 
 add_executable(axioth
   src/main.cpp
@@ -32,6 +33,10 @@ add_executable(axioth
   src/world/biome_grid.hpp
   src/world/ray_heightmap.cpp
   src/world/ray_heightmap.hpp
+  src/world/sky_koi.cpp
+  src/world/sky_koi.hpp
+  src/procedural/koi.cpp
+  src/procedural/koi.hpp
   src/procedural/lsystem.cpp
   src/procedural/lsystem.hpp
   src/procedural/metaballs.cpp
@@ -46,6 +51,7 @@ target_include_directories(axioth PRIVATE
 
 target_link_libraries(axioth PRIVATE
   SDL3::SDL3
+  glm::glm
 )
 
 install(TARGETS axioth RUNTIME DESTINATION bin)

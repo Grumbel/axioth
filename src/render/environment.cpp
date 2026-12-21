@@ -126,13 +126,25 @@ constexpr char scene_vertex[] = R"(
 layout(location = 0) in vec3 a_pos;
 layout(location = 1) in vec3 a_normal;
 layout(location = 2) in vec3 a_color;
-uniform mat4 u_mvp;
+uniform mat4 u_mvp, u_pose;
+uniform int u_material;
+uniform float u_phase;
 out vec3 v_color, v_normal, v_world_pos;
 void main() {
   v_color = a_color;
   v_normal = a_normal;
   v_world_pos = a_pos;
-  gl_Position = u_mvp * vec4(a_pos, 1.0);
+  if (u_material == 3) {
+    // A lateral wave travels from head to tail. Transform the normal
+    // by the inverse transpose of the local shear before banking.
+    float s = (2.25 - a_pos.x) / 8.0;
+    float wave = 7.0*s - u_phase;
+    float dz = 1.48*s*s*sin(wave);
+    float slope = -1.48/8.0 * (2.0*s*sin(wave) + 7.0*s*s*cos(wave));
+    v_world_pos = (u_pose * vec4(a_pos + vec3(0,0,dz), 1.0)).xyz;
+    v_normal = mat3(u_pose) * (a_normal - vec3(slope*a_normal.z, 0, 0));
+  }
+  gl_Position = u_mvp * vec4(v_world_pos, 1.0);
 }
 )";
 
@@ -158,6 +170,7 @@ void main() {
   float dist = length(to_eye);
   vec3 view = to_eye / max(dist, 0.0001);
   vec3 n = normalize(v_normal);
+  if (u_material == 3 && dot(n, view) < 0.0) n = -n;
   vec3 sun = normalize(vec3(-0.55, 0.78, -0.42));
   float diffuse = max(dot(n, sun), 0.0);
   float facing = max(dot(n, view), 0.0);
@@ -179,6 +192,11 @@ void main() {
     lit = mix(floor_color, twilight(ray.y * 0.56) * 1.48, smoothstep(-0.15, 0.0, ray.y));
     lit += vec3(0.5, 0.64, 1.0) * pow(1.0-facing, 3.0);
     lit += vec3(1.0, 0.96, 0.8) * pow(max(dot(ray, sun), 0.0), 42.0);
+  } else if (u_material == 3) {
+    float gloss = max(dot(reflect(-view, n), normalize(vec3(-0.5, 0.8, 0.36))), 0.0);
+    lit = v_color * (vec3(0.56, 0.47, 0.52) + 0.43*facing + 0.42*diffuse);
+    lit += vec3(0.9, 0.95, 1.0)*pow(gloss, 42.0);
+    lit += vec3(0.74, 0.62, 0.42)*pow(1.0-facing, 3.0);
   } else {
     lit += 0.22 * v_color * pow(1.0-facing, 2.0);
   }
@@ -209,6 +227,11 @@ void Environment::begin(const float* mvp, const Camera& camera, float cell_size)
 
 void Environment::material(Material type) {
   m_scene.set_int("u_material", static_cast<int>(type));
+}
+
+void Environment::koi_pose(const float* pose, float phase) {
+  m_scene.set_mat4("u_pose", pose);
+  m_scene.set_float("u_phase", phase);
 }
 
 void Environment::draw_sky(const Camera& c, const float* projection, float time) {

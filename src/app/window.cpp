@@ -119,6 +119,8 @@ void Window::poll_events() {
         break;
 
       case SDL_EVENT_KEY_DOWN:
+        if (!event.key.repeat && event.key.scancode == SDL_SCANCODE_Q)
+          m_call_koi = true;
         if (event.key.scancode == SDL_SCANCODE_ESCAPE)
           m_open = false;
         if (event.key.scancode == SDL_SCANCODE_TAB) {
@@ -131,7 +133,14 @@ void Window::poll_events() {
         }
         break;
 
+      case SDL_EVENT_GAMEPAD_BUTTON_DOWN:
+        if (event.gbutton.button == SDL_GAMEPAD_BUTTON_NORTH)
+          m_call_koi = true;
+        break;
+
       case SDL_EVENT_MOUSE_BUTTON_DOWN:
+        if (event.button.button == SDL_BUTTON_RIGHT)
+          m_call_koi = true;
         if (event.button.button == SDL_BUTTON_LEFT)
           m_plant_edge = true;
         break;
@@ -158,6 +167,8 @@ InputState Window::sample_input(float dt) {
   InputState in;
   in.mouse_captured = m_mouse_captured;
   in.quit = !m_open;
+  in.call_koi = m_call_koi;
+  m_call_koi = false;
   in.plant = m_plant_edge;
   m_plant_edge = false;
 
