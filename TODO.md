@@ -7,6 +7,11 @@ Armored tank patrols among the ridges of a wrapping world. Run with
 **Base commit for this work line:** 3eceb58
 
 ## This step
+- Blended distant terrain into the twilight haze at high altitudes.
+  Compared fixed-time renders at all four corners of the map with
+  Mesa llvmpipe. Normalized RMS differences stayed below 0.001.
+
+## Tank patrols
 - Cyan and amber tanks share beveled hull and turret meshes. They have
   running lights, animated treads and short-range contact shadows.
 - The turrets scan independently as the tanks follow circular routes.

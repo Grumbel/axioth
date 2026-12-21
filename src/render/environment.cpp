@@ -111,7 +111,7 @@ vec3 planet(vec3 sky, vec3 ray) {
 
 vec3 sky_color(vec3 ray) {
   vec3 sky = planet(twilight(ray.y) + stars(ray), ray);
-  return mix(vec3(0.04, 0.02, 0.15), sky, smoothstep(-0.24, 0.0, ray.y));
+  return mix(haze, sky, smoothstep(-0.88, -0.06, ray.y));
 }
 )";
 
