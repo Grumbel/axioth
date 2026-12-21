@@ -6,6 +6,8 @@
 
 namespace axioth {
 
+struct Heightmap;
+
 // Accumulator for flat-shaded coloured boxes / simple shapes → one GPU mesh.
 struct MeshBuilder {
   struct V {
@@ -71,8 +73,6 @@ struct PrimMesh {
   static PrimMesh portal_ring(float x, float y, float z, float radius, float yaw_deg = 0.0f);
 };
 
-} // namespace axioth
-
 // Lightweight animated tank that rebuilds its mesh when pose changes.
 struct MovingTank {
   float x = 0, y = 0, z = 0;
@@ -91,3 +91,5 @@ struct MovingTank {
   void draw() const { mesh.draw(); }
   void destroy() { mesh.destroy(); }
 };
+
+} // namespace axioth

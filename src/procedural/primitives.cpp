@@ -279,8 +279,6 @@ PrimMesh PrimMesh::portal_ring(float x, float y, float z, float radius, float ya
   return from_builder(mb);
 }
 
-} // namespace axioth
-
 void MovingTank::set_pose(float px, float py, float pz, float yaw) {
   if (std::fabs(px - x) > 1e-3f || std::fabs(pz - z) > 1e-3f ||
       std::fabs(py - y) > 1e-3f || std::fabs(yaw - yaw_deg) > 0.5f) {
@@ -332,3 +330,5 @@ void MovingTank::update(float dt, const Heightmap* map) {
     dirty = false;
   }
 }
+
+} // namespace axioth

@@ -93,6 +93,7 @@ int main(int argc, char* argv[]) {
     }
 
     axioth::Heightmap map = axioth::Heightmap::generate_sentinel_like(64, 2026);
+    const float world_size = map.size_x * map.cell_size;
     axioth::BiomeGrid biomes;
     biomes.resize(map.size_x, map.size_z);
     biomes.fill_branching_maze(2026u, 0);
@@ -281,8 +282,6 @@ int main(int argc, char* argv[]) {
     }
 
     axioth::Camera camera;
-
-    const float world_size = map.size_x * map.cell_size;
 
     // Floating metaball cluster (Wyvill soft-objects, fixed MC)
     axioth::MetaballField mfield;
