@@ -224,8 +224,8 @@ void HeightmapMesh::build(const Heightmap& map, const BiomeGrid* biomes) {
       };
 
       // Two flat-shaded triangles for the cell quad
-      emit_tri(x0, y00, z0,  x1, y10, z0,  x1, y11, z1);
-      emit_tri(x0, y00, z0,  x1, y11, z1,  x0, y01, z1);
+      emit_tri(x0, y00, z0,  x1, y11, z1,  x1, y10, z0);
+      emit_tri(x0, y00, z0,  x0, y01, z1,  x1, y11, z1);
     }
   }
 

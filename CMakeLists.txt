@@ -21,6 +21,8 @@ add_executable(axioth
   src/app/window.hpp
   src/render/camera.cpp
   src/render/camera.hpp
+  src/render/environment.cpp
+  src/render/environment.hpp
   src/render/gl_loader.hpp
   src/render/shader.cpp
   src/render/shader.hpp

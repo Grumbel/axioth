@@ -52,6 +52,7 @@ using PFNGLGENVERTEXARRAYSPROC       = void (*)(GLsizei, GLuint*);
 using PFNGLBINDVERTEXARRAYPROC       = void (*)(GLuint);
 using PFNGLENABLEVERTEXATTRIBARRAYPROC = void (*)(GLuint);
 using PFNGLVERTEXATTRIBPOINTERPROC   = void (*)(GLuint, GLint, GLenum, GLboolean, GLsizei, const void*);
+using PFNGLDRAWARRAYSPROC            = void (*)(GLenum, GLint, GLsizei);
 using PFNGLDRAWELEMENTSPROC          = void (*)(GLenum, GLsizei, GLenum, const void*);
 using PFNGLCREATESHADERPROC          = GLuint (*)(GLenum);
 using PFNGLSHADERSOURCEPROC          = void (*)(GLuint, GLsizei, const GLchar* const*, const GLint*);
@@ -67,6 +68,8 @@ using PFNGLUSEPROGRAMPROC            = void (*)(GLuint);
 using PFNGLDELETESHADERPROC          = void (*)(GLuint);
 using PFNGLGETUNIFORMLOCATIONPROC    = GLint (*)(GLuint, const GLchar*);
 using PFNGLUNIFORMMATRIX4FVPROC      = void (*)(GLint, GLsizei, GLboolean, const GLfloat*);
+using PFNGLUNIFORM1FPROC             = void (*)(GLint, GLfloat);
+using PFNGLUNIFORM1IPROC             = void (*)(GLint, GLint);
 using PFNGLUNIFORM3FPROC           = void (*)(GLint, GLfloat, GLfloat, GLfloat);
 using PFNGLDELETEBUFFERSPROC         = void (*)(GLsizei, const GLuint*);
 using PFNGLDELETEVERTEXARRAYSPROC    = void (*)(GLsizei, const GLuint*);
@@ -84,6 +87,7 @@ inline PFNGLGENVERTEXARRAYSPROC        GenVertexArrays = nullptr;
 inline PFNGLBINDVERTEXARRAYPROC        BindVertexArray = nullptr;
 inline PFNGLENABLEVERTEXATTRIBARRAYPROC EnableVertexAttribArray = nullptr;
 inline PFNGLVERTEXATTRIBPOINTERPROC    VertexAttribPointer = nullptr;
+inline PFNGLDRAWARRAYSPROC             DrawArrays = nullptr;
 inline PFNGLDRAWELEMENTSPROC           DrawElements = nullptr;
 inline PFNGLCREATESHADERPROC           CreateShader = nullptr;
 inline PFNGLSHADERSOURCEPROC           ShaderSource = nullptr;
@@ -99,7 +103,9 @@ inline PFNGLUSEPROGRAMPROC             UseProgram = nullptr;
 inline PFNGLDELETESHADERPROC           DeleteShader = nullptr;
 inline PFNGLGETUNIFORMLOCATIONPROC     GetUniformLocation = nullptr;
 inline PFNGLUNIFORMMATRIX4FVPROC       UniformMatrix4fv = nullptr;
-inline PFNGLUNIFORM3FPROC            Uniform3f = nullptr;
+inline PFNGLUNIFORM1FPROC              Uniform1f = nullptr;
+inline PFNGLUNIFORM1IPROC              Uniform1i = nullptr;
+inline PFNGLUNIFORM3FPROC              Uniform3f = nullptr;
 inline PFNGLDELETEBUFFERSPROC          DeleteBuffers = nullptr;
 inline PFNGLDELETEVERTEXARRAYSPROC     DeleteVertexArrays = nullptr;
 inline PFNGLDELETEPROGRAMPROC          DeleteProgram = nullptr;
@@ -121,6 +127,7 @@ inline bool load() {
   BindVertexArray = reinterpret_cast<PFNGLBINDVERTEXARRAYPROC>(load_fn("glBindVertexArray"));
   EnableVertexAttribArray = reinterpret_cast<PFNGLENABLEVERTEXATTRIBARRAYPROC>(load_fn("glEnableVertexAttribArray"));
   VertexAttribPointer = reinterpret_cast<PFNGLVERTEXATTRIBPOINTERPROC>(load_fn("glVertexAttribPointer"));
+  DrawArrays = reinterpret_cast<PFNGLDRAWARRAYSPROC>(load_fn("glDrawArrays"));
   DrawElements = reinterpret_cast<PFNGLDRAWELEMENTSPROC>(load_fn("glDrawElements"));
   CreateShader = reinterpret_cast<PFNGLCREATESHADERPROC>(load_fn("glCreateShader"));
   ShaderSource = reinterpret_cast<PFNGLSHADERSOURCEPROC>(load_fn("glShaderSource"));
@@ -136,6 +143,8 @@ inline bool load() {
   DeleteShader = reinterpret_cast<PFNGLDELETESHADERPROC>(load_fn("glDeleteShader"));
   GetUniformLocation = reinterpret_cast<PFNGLGETUNIFORMLOCATIONPROC>(load_fn("glGetUniformLocation"));
   UniformMatrix4fv = reinterpret_cast<PFNGLUNIFORMMATRIX4FVPROC>(load_fn("glUniformMatrix4fv"));
+  Uniform1f = reinterpret_cast<PFNGLUNIFORM1FPROC>(load_fn("glUniform1f"));
+  Uniform1i = reinterpret_cast<PFNGLUNIFORM1IPROC>(load_fn("glUniform1i"));
   Uniform3f = reinterpret_cast<PFNGLUNIFORM3FPROC>(load_fn("glUniform3f"));
   DeleteBuffers = reinterpret_cast<PFNGLDELETEBUFFERSPROC>(load_fn("glDeleteBuffers"));
   DeleteVertexArrays = reinterpret_cast<PFNGLDELETEVERTEXARRAYSPROC>(load_fn("glDeleteVertexArrays"));
@@ -144,10 +153,10 @@ inline bool load() {
   return ClearColor && Clear && Viewport && Enable && GetString &&
          GenBuffers && BindBuffer && BufferData &&
          GenVertexArrays && BindVertexArray && EnableVertexAttribArray && VertexAttribPointer &&
-         DrawElements && CreateShader && ShaderSource && CompileShader &&
+         DrawArrays && DrawElements && CreateShader && ShaderSource && CompileShader &&
          GetShaderiv && GetShaderInfoLog && CreateProgram && AttachShader &&
          LinkProgram && GetProgramiv && GetProgramInfoLog && UseProgram &&
-         DeleteShader && GetUniformLocation && UniformMatrix4fv && Uniform3f &&
+         DeleteShader && GetUniformLocation && UniformMatrix4fv && Uniform1f && Uniform1i && Uniform3f &&
          DeleteBuffers && DeleteVertexArrays && DeleteProgram;
 }
 

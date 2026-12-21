@@ -6,9 +6,6 @@
 
 namespace axioth {
 
-// Need glUniform3f – add to loader if missing. For now use matrix path only
-// and set lighting via a simple approach. We'll extend the loader.
-
 bool Shader::load(const char* vert_src, const char* frag_src) {
   destroy();
 
@@ -71,6 +68,14 @@ void Shader::set_mat4(const char* name, const float* m) const {
   GLint loc = gl::GetUniformLocation(m_id, name);
   if (loc >= 0)
     gl::UniformMatrix4fv(loc, 1, GL_FALSE, m);
+}
+
+void Shader::set_float(const char* name, float value) const {
+  gl::Uniform1f(gl::GetUniformLocation(m_id, name), value);
+}
+
+void Shader::set_int(const char* name, int value) const {
+  gl::Uniform1i(gl::GetUniformLocation(m_id, name), value);
 }
 
 void Shader::set_vec3(const char* name, float x, float y, float z) const {

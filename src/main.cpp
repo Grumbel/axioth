@@ -6,7 +6,7 @@
 #include "app/window.hpp"
 #include "render/camera.hpp"
 #include "render/gl_loader.hpp"
-#include "render/shader.hpp"
+#include "render/environment.hpp"
 #include "world/heightmap.hpp"
 #include "world/biome_grid.hpp"
 #include "world/ray_heightmap.hpp"
@@ -19,54 +19,6 @@
 #include <chrono>
 #include <vector>
 #include <cmath>
-
-static const char* kVertSrc = R"(
-#version 330 core
-layout(location = 0) in vec3 a_pos;
-layout(location = 1) in vec3 a_normal;
-layout(location = 2) in vec3 a_color;
-uniform mat4 u_mvp;
-out vec3 v_color;
-out vec3 v_normal;
-out vec3 v_world_pos;
-void main() {
-  v_color = a_color;
-  v_normal = a_normal;
-  v_world_pos = a_pos;
-  gl_Position = u_mvp * vec4(a_pos, 1.0);
-}
-)";
-
-static const char* kFragSrc = R"(
-#version 330 core
-in vec3 v_color;
-in vec3 v_normal;
-in vec3 v_world_pos;
-uniform vec3 u_light_dir;
-uniform vec3 u_ambient;
-uniform vec3 u_light_color;
-uniform vec3 u_point_pos;
-uniform vec3 u_point_color;
-// range fixed in shader
-out vec4 frag_color;
-void main() {
-  vec3 n = normalize(v_normal);
-  float ndotl = max(dot(n, normalize(-u_light_dir)), 0.0);
-  float wrap = ndotl * 0.55 + 0.25;
-  vec3 lit = v_color * (u_ambient + u_light_color * wrap);
-
-  // Player point light
-  vec3 to_p = u_point_pos - v_world_pos;
-  float dist = length(to_p);
-  vec3 ldir = to_p / max(dist, 1e-4);
-  float atten = clamp(1.0 - dist / 55.0, 0.0, 1.0);
-  atten = atten * atten;
-  float pnd = max(dot(n, ldir), 0.0);
-  lit += v_color * u_point_color * pnd * atten * 1.4;
-
-  frag_color = vec4(lit, 1.0);
-}
-)";
 
 int main(int argc, char* argv[]) {
   (void)argc;
@@ -87,10 +39,7 @@ int main(int argc, char* argv[]) {
 
     axioth::gl::Enable(GL_DEPTH_TEST);
 
-    axioth::Shader shader;
-    if (!shader.load(kVertSrc, kFragSrc)) {
-      throw std::runtime_error("Failed to compile shader");
-    }
+    axioth::Environment environment;
 
     axioth::Heightmap map = axioth::Heightmap::generate_sentinel_like(64, 2026);
     const float world_size = map.size_x * map.cell_size;
@@ -317,7 +266,7 @@ int main(int argc, char* argv[]) {
     camera.pos_y = 35.0f;
     camera.pos_z = world_size * 0.5f + 55.0f;
     camera.yaw = -90.0f;
-    camera.pitch = -25.0f;
+    camera.pitch = -8.0f;
     camera.update_vectors();
 
     std::cout << "Controls:\n"
@@ -428,23 +377,19 @@ int main(int argc, char* argv[]) {
         }
       }
 
-      shader.use();
-      shader.set_mat4("u_mvp", mvp);
-      shader.set_vec3("u_light_dir", 0.35f, -0.85f, 0.25f);
-      shader.set_vec3("u_ambient", 0.10f, 0.12f, 0.18f);  // darker ambient so point light reads
-      shader.set_vec3("u_light_color", 0.55f, 0.55f, 0.60f);
-      // Light around the player (camera)
-      shader.set_vec3("u_point_pos", camera.pos_x, camera.pos_y, camera.pos_z);
-      shader.set_vec3("u_point_color", 0.95f, 0.92f, 0.80f);
-
+      environment.begin(mvp, camera, map.cell_size);
+      environment.material(axioth::Environment::Material::Terrain);
       land_mesh.draw();
+      environment.material(axioth::Environment::Material::Object);
       for (auto& t : trees)
         t.draw();
       for (auto& rob : props)
         rob.draw();
       for (auto& tank : patrol)
         tank.draw();
+      environment.material(axioth::Environment::Material::Chrome);
       mmesh.draw();
+      environment.draw_sky(camera, proj, meta_time);
 
       window.swap();
     }
