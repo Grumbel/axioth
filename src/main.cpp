@@ -22,6 +22,7 @@
 #include <chrono>
 #include <vector>
 #include <cmath>
+#include <algorithm>
 
 int main(int argc, char* argv[]) {
   (void)argc;
@@ -44,7 +45,7 @@ int main(int argc, char* argv[]) {
 
     axioth::Environment environment;
 
-    axioth::Heightmap map = axioth::Heightmap::generate_sentinel_like(64, 2026);
+    axioth::Heightmap map = axioth::Heightmap::generate_sentinel_like(axioth::layout::cells, 2026);
     const float world_size = map.size_x * map.cell_size;
     axioth::BiomeGrid biomes;
     biomes.resize(map.size_x, map.size_z);
@@ -100,18 +101,16 @@ int main(int argc, char* argv[]) {
 
     // A few starter trees already grown
     {
-      int planted = 0;
-      for (int z = 6; z < map.size_z - 6 && planted < 5; z += 8) {
-        for (int x = 6; x < map.size_x - 6 && planted < 5; x += 8) {
+      for (int z = 6; z < map.size_z; z += 32) {
+        for (int x = 6 + z%21; x < map.size_x; x += 32) {
           if (map.height_at(x, z) < 2) continue;
           float wx = (x + 0.5f) * map.cell_size;
-          float wy = map.world_height_at(x, z);
           float wz = (z + 0.5f) * map.cell_size;
+          float wy = map.height_at_world(wx, wz);
           plant_at(wx, wy, wz);
           trees.back().growth = 1.0f;
           trees.back().finished = true;
           trees.back().rebuild_mesh();
-          ++planted;
         }
       }
     }
@@ -124,23 +123,23 @@ int main(int argc, char* argv[]) {
         for (int x = 4; x < map.size_x - 4; x += 6) {
           int h = map.height_at(x, z);
           float wx = (x + 0.5f) * map.cell_size;
-          float wy = map.world_height_at(x, z);
           float wz = (z + 0.5f) * map.cell_size;
+          float wy = map.height_at_world(wx, wz);
           int key = (x * 13 + z * 7) % 11;
 
-          if (key == 0 && h >= 1 && n_robot < 6) {
+          if (key == 0 && h >= 1) {
             float sc = 0.85f + (n_robot % 3) * 0.3f;
             props.push_back(axioth::PrimMesh::robot(wx, wy, wz, sc,
-                0.6f + 0.05f*n_robot, 0.65f, 0.7f));
+                0.6f + 0.05f*(n_robot%6), 0.65f, 0.7f));
             ++n_robot;
-          } else if (key == 1 && h >= 2 && n_tank < 5) {
+          } else if (key == 1 && h >= 2) {
             float yaw = static_cast<float>((x * 30 + z * 17) % 360);
             props.push_back(axioth::PrimMesh::tank(wx, wy, wz, yaw, 1.5f + (n_tank%2)*0.5f));
             ++n_tank;
-          } else if (key == 2 && h >= 3 && n_tower < 5) {
+          } else if (key == 2 && h >= 3) {
             props.push_back(axioth::PrimMesh::beacon_tower(wx, wy, wz, 14.0f + (n_tower%3)*8.0f));
             ++n_tower;
-          } else if (key == 3 && h >= 2 && n_crystal < 8) {
+          } else if (key == 3 && h >= 2) {
             props.push_back(axioth::PrimMesh::crystal(wx, wy + 1.5f, wz, 0.8f + (n_crystal%4)*0.35f));
             ++n_crystal;
           }
@@ -185,7 +184,7 @@ int main(int argc, char* argv[]) {
     }
 
     axioth::Camera camera;
-    axioth::SkyKoi koi(world_size);
+    axioth::SkyKoi koi(map);
 
     // Floating metaball cluster (Wyvill soft-objects, fixed MC)
     axioth::MetaballField mfield;
@@ -226,6 +225,7 @@ int main(int argc, char* argv[]) {
 
     std::cout << "Controls:\n"
               << "  WASD / arrows – move, Space – up, Ctrl/C – down\n"
+              << "  Hold Shift / gamepad RB to fly four times faster. The world wraps.\n"
               << "  Mouse (TAB) – look\n"
               << "  E / F / Left mouse / Gamepad X – plant tree at look point\n"
               << "  Q / Right mouse / Gamepad Y – call a school of sky koi\n"
@@ -251,7 +251,22 @@ int main(int argc, char* argv[]) {
       if (in.quit) break;
       glm::vec3 previous{camera.pos_x, camera.pos_y, camera.pos_z};
       camera.apply_input(in, dt);
+      // Anticipate rising ground at high speed so a ridge doesn't fill
+      // the view before the camera starts climbing.
+      if (in.fast) {
+        float dx = camera.pos_x-previous.x, dz = camera.pos_z-previous.z;
+        float speed = std::hypot(dx,dz);
+        if (speed > 0) {
+          for (float d = 4; d <= 24; d += 4) {
+            float h = map.height_at_world(camera.pos_x+d*dx/speed, camera.pos_z+d*dz/speed);
+            camera.pos_y = std::max(camera.pos_y, h + 3.0f - d*0.55f);
+          }
+        }
+      }
       axioth::traverse_portals(previous, camera);
+      camera.pos_x = axioth::wrap(camera.pos_x, world_size);
+      camera.pos_z = axioth::wrap(camera.pos_z, world_size);
+      camera.pos_y = std::max(camera.pos_y, map.height_at_world(camera.pos_x,camera.pos_z) + 1.2f);
 
       if (in.call_koi) koi.call(camera, map);
       koi.update(dt);
@@ -274,13 +289,14 @@ int main(int argc, char* argv[]) {
       if (r_now && !r_was) {
         int best = -1;
         float best_d = 12.0f * 12.0f;
-        float px = camera.pos_x + camera.fwd_x * 3.0f;
-        float pz = camera.pos_z + camera.fwd_z * 3.0f;
         for (int i = 0; i < static_cast<int>(trees.size()); ++i) {
-          float d2 = trees[static_cast<size_t>(i)].dist2_to(px, camera.pos_y, pz);
-          // prefer trees roughly in look direction
-          float to_x = trees[static_cast<size_t>(i)].root_x - camera.pos_x;
-          float to_z = trees[static_cast<size_t>(i)].root_z - camera.pos_z;
+          const auto& tree = trees[i];
+          float to_x = axioth::shortest_delta(tree.root_x - camera.pos_x, world_size);
+          float to_z = axioth::shortest_delta(tree.root_z - camera.pos_z, world_size);
+          float dx = to_x - camera.fwd_x*3.0f;
+          float dz = to_z - camera.fwd_z*3.0f;
+          float dy = tree.root_y - camera.pos_y;
+          float d2 = dx*dx + dy*dy + dz*dz;
           float tlen = std::sqrt(to_x*to_x + to_z*to_z) + 1e-4f;
           float align = (to_x * camera.fwd_x + to_z * camera.fwd_z) / tlen;
           if (align < 0.2f) continue;
@@ -338,18 +354,18 @@ int main(int argc, char* argv[]) {
         }
       }
 
-      environment.begin(mvp, camera, map.cell_size);
+      environment.begin(mvp, camera, map.cell_size, meta_time);
       environment.material(axioth::Environment::Material::Terrain);
-      land_mesh.draw();
+      land_mesh.draw(environment);
       environment.material(axioth::Environment::Material::Object);
       for (auto& t : trees)
-        t.draw();
-      for (auto& rob : props)
-        rob.draw();
+        if (environment.place(t.root_x,t.root_z,32)) t.draw();
+      for (auto& prop : props)
+        if (environment.place(prop.center_x,prop.center_z,prop.radius)) prop.draw();
       for (auto& tank : patrol)
-        tank.draw();
+        if (environment.place(tank.x,tank.z,10)) tank.draw();
       environment.material(axioth::Environment::Material::Chrome);
-      mmesh.draw();
+      if (environment.place(mbase_x,mbase_z,12)) mmesh.draw();
       environment.material(axioth::Environment::Material::Koi);
       koi.draw(environment);
       environment.draw_sky(camera, proj, meta_time);

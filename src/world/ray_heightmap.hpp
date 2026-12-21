@@ -13,7 +13,7 @@ struct RayHit {
   float t = 0;
 };
 
-// Ray vs continuous heightfield (bilinear per cell). Returns first hit along ray.
+// First downward crossing of the tiled mesh. Hit positions wrap into the base tile.
 RayHit raycast_heightmap(const Heightmap& map,
                          float ox, float oy, float oz,
                          float dx, float dy, float dz,

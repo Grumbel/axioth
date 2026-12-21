@@ -16,6 +16,7 @@ struct InputState {
   float look_x = 0.0f;
   float look_y = 0.0f;
 
+  bool fast = false;
   bool quit = false;
   bool mouse_captured = false;
   bool call_koi = false;

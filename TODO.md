@@ -1,22 +1,29 @@
 # TODO / Handoff
 
 ## Current tip
-Flying koi, a ringed planet, chrome metaballs, and a pair of linked
-portals over neon canyons. Run with `nix run`.
+A larger wrapping landscape with high ridges, deep canyons and a low
+basin around the starting portal. Next, upgrade the tank patrols.
 
 **Base commit for this work line:** 3eceb58
 
 ## This step
+- The 192 × 192 tile map wraps on both horizontal axes. Terrain reaches
+  108 units above the canyon floors. Hold Shift or gamepad RB to fly at
+  four times the usual speed.
+- Render nearby terrain chunks and scenery in the closest copy of the
+  world. Ground sampling and planting rays use the same triangles.
+- CTest checks periodic heights, triangle interpolation and ray hits
+  across both edges. Flew over the ridges and checked the opening view.
+
+## Previous work
 - Fly through the ring just left of the starting view to reach the
   elevated tunnel. Fly back through the exit to return. The rings work
   from either side and preserve the camera offset and relative heading.
-- Rebuilt tunnels with open arches and light strips. The current map has
+- Rebuilt tunnels with open arches and light strips. The original map had
   24 elevated sections and 23 on flat, connected stretches of canyon floor.
 - The Nix release build runs CTest for crossings, reverse travel, misses,
   and exact landings. Verified the installed binary by flying through the
   entrance in Xvfb with Mesa llvmpipe.
-
-## Previous work
 - Five schools of sky koi orbit above the terrain. Q, right mouse, or
   gamepad Y calls five visitors to circle ahead for 16 seconds. Up to
   four visiting schools can coexist.

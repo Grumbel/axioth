@@ -2,6 +2,8 @@
 // Copyright 2026 Ingo Ruhnke <grumbel@gmail.com>
 #include "render/environment.hpp"
 #include "render/camera.hpp"
+#include "world/layout.hpp"
+#include <cmath>
 
 #include <stdexcept>
 #include <string>
@@ -35,12 +37,7 @@ vec3 twilight(float y) {
   color = mix(color, vec3(0.86, 0.16, 0.47), exp(-h * 10.0));
   return mix(color, horizon, exp(-h * 34.0));
 }
-)";
-
-constexpr char sky_fragment[] = R"(
-in vec3 v_ray;
 uniform float u_time;
-out vec4 frag_color;
 
 vec3 stars(vec3 ray) {
   // A sparse 3D lattice avoids seams at the poles of the sky.
@@ -112,12 +109,17 @@ vec3 planet(vec3 sky, vec3 ray) {
   return sky;
 }
 
+vec3 sky_color(vec3 ray) {
+  vec3 sky = planet(twilight(ray.y) + stars(ray), ray);
+  return mix(vec3(0.04, 0.02, 0.15), sky, smoothstep(-0.24, 0.0, ray.y));
+}
+)";
+
+constexpr char sky_fragment[] = R"(
+in vec3 v_ray;
+out vec4 frag_color;
 void main() {
-  vec3 ray = normalize(v_ray);
-  vec3 sky = twilight(ray.y) + stars(ray);
-  sky = planet(sky, ray);
-  frag_color = vec4(mix(vec3(0.04, 0.02, 0.15), sky,
-                        smoothstep(-0.24, 0.0, ray.y)), 1.0);
+  frag_color = vec4(sky_color(normalize(v_ray)), 1.0);
 }
 )";
 
@@ -129,6 +131,7 @@ layout(location = 2) in vec3 a_color;
 uniform mat4 u_mvp, u_pose;
 uniform int u_material;
 uniform float u_phase;
+uniform vec3 u_offset;
 out vec3 v_color, v_normal, v_world_pos;
 void main() {
   v_color = a_color;
@@ -144,6 +147,7 @@ void main() {
     v_world_pos = (u_pose * vec4(a_pos + vec3(0,0,dz), 1.0)).xyz;
     v_normal = mat3(u_pose) * (a_normal - vec3(slope*a_normal.z, 0, 0));
   }
+  v_world_pos += u_offset;
   gl_Position = u_mvp * vec4(v_world_pos, 1.0);
 }
 )";
@@ -180,9 +184,10 @@ void main() {
   vec3 lit = v_color * light;
   if (u_material == 1) {
     float edge = grid(v_world_pos.xz / u_cell_size);
-    float altitude = smoothstep(0.0, 22.0, v_world_pos.y);
+    float altitude = smoothstep(0.0, 45.0, v_world_pos.y);
     vec3 neon = mix(vec3(0.08, 0.86, 1.0), vec3(0.55, 0.36, 1.0), altitude);
-    lit = lit * vec3(0.71, 0.74, 0.88) + vec3(0.02, 0.018, 0.08);
+    neon = mix(neon, vec3(1.0, 0.54, 0.78), smoothstep(44.0, 88.0, v_world_pos.y));
+    lit = lit * vec3(0.82, 0.84, 0.94) + vec3(0.02, 0.018, 0.08);
     lit += neon * edge * (0.85 - altitude * 0.40);
   } else if (u_material == 2) {
     // A classic two-hemisphere chrome environment with a reflected grid.
@@ -200,8 +205,12 @@ void main() {
   } else {
     lit += 0.22 * v_color * pow(1.0-facing, 2.0);
   }
-  float fog = 1.0 - exp(-0.000018 * dist*dist);
-  frag_color = vec4(mix(lit, mix(haze, horizon, smoothstep(125.0, 375.0, dist)), fog), 1.0);
+  float range = length(to_eye.xz);
+  float fog = 1.0 - exp(-0.000009 * range*range);
+  lit = mix(lit, mix(haze, horizon, smoothstep(160.0, 520.0, range)), fog);
+  if (range > 440.0)
+    lit = mix(lit, sky_color(-view), smoothstep(440.0, 600.0, range));
+  frag_color = vec4(lit, 1.0);
 }
 )";
 
@@ -218,11 +227,25 @@ Environment::~Environment() {
   gl::DeleteVertexArrays(1, &m_empty_vao);
 }
 
-void Environment::begin(const float* mvp, const Camera& camera, float cell_size) {
+void Environment::begin(const float* mvp, const Camera& camera, float cell_size, float time) {
+  m_x = camera.pos_x;
+  m_z = camera.pos_z;
   m_scene.use();
   m_scene.set_mat4("u_mvp", mvp);
   m_scene.set_vec3("u_eye", camera.pos_x, camera.pos_y, camera.pos_z);
+  m_scene.set_float("u_time", time);
   m_scene.set_float("u_cell_size", cell_size);
+}
+
+bool Environment::place(float x, float z, float radius) {
+  // Entire chunks change copies only outside the visible range.
+  float ox = std::round((m_x-x)/layout::extent)*layout::extent;
+  float oz = std::round((m_z-z)/layout::extent)*layout::extent;
+  float dx = x+ox-m_x, dz = z+oz-m_z;
+  float limit = 600.0f + radius;
+  if (dx*dx + dz*dz > limit*limit) return false;
+  m_scene.set_vec3("u_offset", ox, 0, oz);
+  return true;
 }
 
 void Environment::material(Material type) {

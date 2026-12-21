@@ -41,6 +41,7 @@ struct PrimMesh {
   unsigned vbo = 0;
   unsigned ebo = 0;
   int index_count = 0;
+  float center_x = 0, center_z = 0, radius = 0;
 
   void destroy();
   void draw() const;

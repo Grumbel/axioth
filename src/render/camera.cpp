@@ -48,7 +48,7 @@ void Camera::apply_input(const InputState& in, float dt) {
   pitch -= in.look_y;
   update_vectors();
 
-  const float speed = move_speed * dt;
+  const float speed = move_speed * dt * (in.fast ? 4.0f : 1.0f);
   pos_x += (right_x * in.move_x + fwd_x * in.move_z) * speed;
   pos_y += in.move_y * speed;
   pos_z += (right_z * in.move_x + fwd_z * in.move_z) * speed;

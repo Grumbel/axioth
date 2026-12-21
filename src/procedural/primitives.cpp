@@ -139,6 +139,14 @@ PrimMesh PrimMesh::from_builder(const MeshBuilder& b) {
   PrimMesh m;
   m.index_count = static_cast<int>(b.indices.size());
   if (m.index_count == 0) return m;
+  glm::vec2 low{b.verts.front().x, b.verts.front().z}, high = low;
+  for (const auto& v : b.verts) {
+    low = glm::min(low, glm::vec2{v.x, v.z});
+    high = glm::max(high, glm::vec2{v.x, v.z});
+  }
+  m.center_x = (low.x+high.x)*0.5f;
+  m.center_z = (low.y+high.y)*0.5f;
+  m.radius = glm::length(high-low)*0.5f;
   gl::GenVertexArrays(1, &m.vao);
   gl::GenBuffers(1, &m.vbo);
   gl::GenBuffers(1, &m.ebo);

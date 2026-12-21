@@ -3,13 +3,17 @@
 #pragma once
 
 #include "world/biome_grid.hpp"
+#include "world/wrap.hpp"
 #include <vector>
 
 namespace axioth {
 
+class Environment;
+
 // Continuous heightmap (shared corner heights → sloping quads).
 // Coarse cells + flat shading so tiles read clearly — not cubes, not smooth-shaded.
 struct Heightmap {
+  static constexpr int max_level = 36;
   int size_x = 0;
   int size_z = 0;
   float cell_size = 8.0f;
@@ -17,14 +21,10 @@ struct Heightmap {
   std::vector<int> heights;
 
   int height_at(int x, int z) const {
-    if (x < 0 || z < 0 || x >= size_x || z >= size_z) return 0;
-    return heights[static_cast<size_t>(z * size_x + x)];
+    return heights[wrap(z, size_z) * size_x + wrap(x, size_x)];
   }
 
   float corner_height(int cx, int cz) const;
-  float world_height_at(int x, int z) const {
-    return height_at(x, z) * height_scale;
-  }
   float height_at_world(float wx, float wz) const;
 
   static Heightmap generate_sentinel_like(int size, unsigned seed = 42);
@@ -33,12 +33,15 @@ struct Heightmap {
 struct HeightmapMesh {
   unsigned vao = 0;
   unsigned vbo = 0;
-  unsigned ebo = 0;
-  int index_count = 0;
+  struct Chunk {
+    float x, z, radius;
+    int first, count;
+  };
+  std::vector<Chunk> chunks;
 
   void build(const Heightmap& map, const BiomeGrid* biomes = nullptr);
   void destroy();
-  void draw() const;
+  void draw(Environment& environment) const;
 };
 
 } // namespace axioth

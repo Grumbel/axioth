@@ -25,6 +25,9 @@ add_executable(axioth
   src/render/environment.cpp
   src/render/environment.hpp
   src/render/gl_loader.hpp
+  src/render/heightmap_mesh.cpp
+  src/world/layout.hpp
+  src/world/wrap.hpp
   src/render/shader.cpp
   src/render/shader.hpp
   src/world/heightmap.cpp
@@ -70,4 +73,8 @@ if(BUILD_TESTING)
   target_include_directories(portal_test PRIVATE src)
   target_link_libraries(portal_test PRIVATE SDL3::SDL3 glm::glm)
   add_test(NAME portal_crossings COMMAND portal_test)
+  add_executable(terrain_test tests/terrain_test.cpp src/world/heightmap.cpp src/world/ray_heightmap.cpp)
+  target_include_directories(terrain_test PRIVATE src)
+  target_link_libraries(terrain_test PRIVATE glm::glm)
+  add_test(NAME periodic_terrain COMMAND terrain_test)
 endif()

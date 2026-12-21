@@ -2,8 +2,9 @@
 // Copyright 2025 Ingo Ruhnke <grumbel@gmail.com>
 #include "world/ray_heightmap.hpp"
 
-#include <cmath>
 #include <algorithm>
+#include <cmath>
+#include <limits>
 
 namespace axioth {
 
@@ -11,51 +12,35 @@ RayHit raycast_heightmap(const Heightmap& map,
                          float ox, float oy, float oz,
                          float dx, float dy, float dz,
                          float max_t) {
-  RayHit result;
-  const float cs = map.cell_size;
-  const float world_w = map.size_x * cs;
-  const float world_d = map.size_z * cs;
-  const float step = cs * 0.2f;
-
-  float t = step;
-  bool was_above = true;
-
-  while (t < max_t) {
-    float px = ox + dx * t;
-    float py = oy + dy * t;
-    float pz = oz + dz * t;
-
-    if (px < 0.0f || pz < 0.0f || px > world_w || pz > world_d) {
-      t += step;
-      continue;
+  // The mesh edges lie on three families of lines (x, z and x-z).
+  // Between successive crossings the signed height is linear, so even
+  // a narrow ridge or a hit just across a world seam needs no probing.
+  struct Crossing { float next, step; };
+  auto crossings = [&](float origin, float direction) -> Crossing {
+    if (direction == 0) return {std::numeric_limits<float>::infinity(), 0};
+    float cell = origin/map.cell_size;
+    float boundary = direction > 0 ? std::floor(cell)+1 : std::ceil(cell)-1;
+    return {(boundary*map.cell_size-origin)/direction, map.cell_size/std::abs(direction)};
+  };
+  Crossing edges[] = {crossings(ox,dx), crossings(oz,dz), crossings(ox-oz,dx-dz)};
+  float start = 0;
+  float above = oy - map.height_at_world(ox,oz);
+  while (start < max_t) {
+    float end = std::min({max_t, edges[0].next, edges[1].next, edges[2].next});
+    float height = oy + dy*end - map.height_at_world(ox+dx*end,oz+dz*end);
+    if (above >= 0 && height <= 0 && height < above) {
+      float t = std::lerp(start, end, above/(above-height));
+      float x = wrap(ox+dx*t, map.size_x*map.cell_size);
+      float z = wrap(oz+dz*t, map.size_z*map.cell_size);
+      return {true, x, map.height_at_world(x,z), z,
+              static_cast<int>(x/map.cell_size), static_cast<int>(z/map.cell_size), t};
     }
-
-    float h = map.height_at_world(px, pz);
-    bool above = py >= h;
-
-    if (was_above && !above) {
-      float t0 = t - step, t1 = t;
-      for (int i = 0; i < 8; ++i) {
-        float tm = 0.5f * (t0 + t1);
-        float my = oy + dy * tm;
-        float mh = map.height_at_world(ox + dx * tm, oz + dz * tm);
-        if (my >= mh) t0 = tm; else t1 = tm;
-      }
-      float th = 0.5f * (t0 + t1);
-      float hx = ox + dx * th;
-      float hz = oz + dz * th;
-      float hy = map.height_at_world(hx, hz);
-      result.hit = true;
-      result.x = hx; result.y = hy; result.z = hz;
-      result.t = th;
-      result.cell_x = std::clamp(static_cast<int>(hx / cs), 0, map.size_x - 1);
-      result.cell_z = std::clamp(static_cast<int>(hz / cs), 0, map.size_z - 1);
-      return result;
-    }
-    was_above = above;
-    t += step;
+    for (auto& edge : edges)
+      if (edge.next <= end) edge.next += edge.step;
+    start = end;
+    above = height;
   }
-  return result;
+  return {};
 }
 
 } // namespace axioth

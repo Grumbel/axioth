@@ -13,7 +13,9 @@ public:
   Environment();
   ~Environment();
 
-  void begin(const float* mvp, const Camera& camera, float cell_size);
+  void begin(const float* mvp, const Camera& camera, float cell_size, float time);
+  // Select the nearest copy of an object and cull it beyond the horizon.
+  bool place(float x, float z, float radius);
   void draw_sky(const Camera& camera, const float* projection, float time);
 
   enum class Material { Object, Terrain, Chrome, Koi };
@@ -21,6 +23,7 @@ public:
   void koi_pose(const float* pose, float phase);
 
 private:
+  float m_x = 0, m_z = 0;
   Shader m_scene;
   Shader m_sky;
   GLuint m_empty_vao = 0;

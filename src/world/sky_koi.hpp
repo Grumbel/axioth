@@ -13,7 +13,7 @@ class Environment;
 
 class SkyKoi {
 public:
-  explicit SkyKoi(float world_size);
+  explicit SkyKoi(const Heightmap& map);
   ~SkyKoi();
   SkyKoi(const SkyKoi&) = delete;
   SkyKoi& operator=(const SkyKoi&) = delete;

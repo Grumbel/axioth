@@ -26,7 +26,7 @@ void build_tunnels(const Heightmap& map, std::vector<PrimMesh>& props) {
   };
 
   corridor(viaduct.center + vec3{5,-4.5f,0}, 14, 12, 8.6f, false);
-  corridor({map.size_x*map.cell_size*0.55f, 23, 14}, 10, 12, 5, true);
+  corridor({layout::center+25, 23, layout::center-242}, 10, 12, 5, true);
 
   // Find straight runs where all four corners lie on the canyon floor.
   // Choose long runs first and reserve their cells to avoid intersections.
@@ -51,7 +51,7 @@ void build_tunnels(const Heightmap& map, std::vector<PrimMesh>& props) {
   }
   std::stable_sort(runs.begin(), runs.end(), [](Run a, Run b) { return a.count > b.count; });
   std::vector<bool> used(map.size_x*map.size_z);
-  int remaining = 24;
+  int remaining = 96;
   for (auto run : runs) {
     int first = run.z*map.size_x + run.x;
     int stride = run.along_z ? map.size_x : 1;

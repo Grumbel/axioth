@@ -173,6 +173,7 @@ InputState Window::sample_input(float dt) {
   m_plant_edge = false;
 
   // Keyboard
+  in.fast = key_down(SDL_SCANCODE_LSHIFT) || key_down(SDL_SCANCODE_RSHIFT);
   if (key_down(SDL_SCANCODE_W) || key_down(SDL_SCANCODE_UP))    in.move_z += 1.0f;
   if (key_down(SDL_SCANCODE_S) || key_down(SDL_SCANCODE_DOWN))  in.move_z -= 1.0f;
   if (key_down(SDL_SCANCODE_D) || key_down(SDL_SCANCODE_RIGHT)) in.move_x += 1.0f;
@@ -209,6 +210,7 @@ InputState Window::sample_input(float dt) {
     if (lt > 0.2f) in.move_y -= lt;
     if (rt > 0.2f) in.move_y += rt;
 
+    if (SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER)) in.fast = true;
     if (SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_START))
       in.quit = true;
 
