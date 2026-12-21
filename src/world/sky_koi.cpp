@@ -118,7 +118,7 @@ void SkyKoi::draw(Environment& environment) const {
       glm::mat4 pose{glm::vec4(scale*forward, 0), glm::vec4(scale*bank, 0),
                      glm::vec4(scale*glm::cross(forward, bank), 0), glm::vec4(pos, 1)};
       float phase = time*(2.9f + 0.17f*i) + i;
-      environment.koi_pose(glm::value_ptr(pose), phase);
+      environment.pose(glm::value_ptr(pose), phase);
       m_fish[(s.palette + i) % m_fish.size()].draw();
     }
   }

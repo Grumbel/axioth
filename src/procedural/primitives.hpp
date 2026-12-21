@@ -6,8 +6,6 @@
 
 namespace axioth {
 
-struct Heightmap;
-
 // Accumulator for flat-shaded coloured boxes / simple shapes → one GPU mesh.
 struct MeshBuilder {
   struct V {
@@ -54,11 +52,6 @@ struct PrimMesh {
                         float scale = 1.0f,
                         float r = 0.7f, float g = 0.7f, float b = 0.75f);
 
-  // Tron-style light tank: flat body, block turret, side “treads”
-  static PrimMesh tank(float x, float base_y, float z,
-                       float yaw_deg = 0.0f,
-                       float scale = 1.0f);
-
   // Arched tunnel segment along +X of given length
   static PrimMesh tunnel_segment(float x, float y, float z,
                                  float length, float radius,
@@ -72,25 +65,6 @@ struct PrimMesh {
 
   // Open circular portal facing along local +X
   static PrimMesh portal_ring(float x, float y, float z, float radius, float yaw_deg = 0.0f);
-};
-
-// Lightweight animated tank that rebuilds its mesh when pose changes.
-struct MovingTank {
-  float x = 0, y = 0, z = 0;
-  float yaw_deg = 0;
-  float scale = 1.5f;
-  float speed = 8.0f;       // world units / sec along path
-  float path_t = 0;         // 0..1 along patrol loop
-  // Rectangular patrol in XZ (centre + half extents)
-  float cx = 0, cz = 0;
-  float hx = 40.0f, hz = 25.0f;
-  PrimMesh mesh;
-  bool dirty = true;
-
-  void set_pose(float px, float py, float pz, float yaw);
-  void update(float dt, const Heightmap* map /*nullable*/);
-  void draw() const { mesh.draw(); }
-  void destroy() { mesh.destroy(); }
 };
 
 } // namespace axioth

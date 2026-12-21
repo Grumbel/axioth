@@ -18,9 +18,10 @@ public:
   bool place(float x, float z, float radius);
   void draw_sky(const Camera& camera, const float* projection, float time);
 
-  enum class Material { Object, Terrain, Chrome, Koi };
+  enum class Material { Object, Terrain, Chrome, Koi, Tank };
   void material(Material type);
-  void koi_pose(const float* pose, float phase);
+  void tank_shadows(const float* inverse_poses, int count);
+  void pose(const float* pose, float phase);
 
 private:
   float m_x = 0, m_z = 0;

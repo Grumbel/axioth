@@ -9,6 +9,7 @@
 #include "render/environment.hpp"
 #include "world/heightmap.hpp"
 #include "world/sky_koi.hpp"
+#include "world/tanks.hpp"
 #include "world/tunnels.hpp"
 #include "world/portals.hpp"
 #include "world/biome_grid.hpp"
@@ -116,6 +117,7 @@ int main(int argc, char* argv[]) {
     }
 
     // World props: robots, Tron tanks, tunnels, towers, crystals, portals
+    axioth::Tanks tanks(map);
     std::vector<axioth::PrimMesh> props;
     {
       int n_robot = 0, n_tank = 0, n_tower = 0, n_crystal = 0;
@@ -134,7 +136,7 @@ int main(int argc, char* argv[]) {
             ++n_robot;
           } else if (key == 1 && h >= 2) {
             float yaw = static_cast<float>((x * 30 + z * 17) % 360);
-            props.push_back(axioth::PrimMesh::tank(wx, wy, wz, yaw, 1.5f + (n_tank%2)*0.5f));
+            tanks.park(map, wx, wz, yaw, 1.5f + (n_tank%2)*0.5f);
             ++n_tank;
           } else if (key == 2 && h >= 3) {
             props.push_back(axioth::PrimMesh::beacon_tower(wx, wy, wz, 14.0f + (n_tower%3)*8.0f));
@@ -152,35 +154,15 @@ int main(int argc, char* argv[]) {
       {
         float fx = map.size_x * map.cell_size * 0.25f;
         float fz = map.size_z * map.cell_size * 0.7f;
-        float fy = map.height_at_world(fx, fz);
         for (int i = 0; i < 4; ++i) {
-          props.push_back(axioth::PrimMesh::tank(fx + i * 12.0f, fy, fz, 200.0f + i * 15.0f, 1.8f));
+          tanks.park(map, fx + i * 12.0f, fz, 200.0f + i * 15.0f, 1.8f);
         }
       }
 
       std::cout << "Props: robots=" << n_robot
-                << " tanks=" << n_tank
                 << " towers=" << n_tower
                 << " crystals=" << n_crystal
                 << " (+ tunnels & portals)\n";
-    }
-
-    // Patrolling Tron tanks on the landscape
-    std::vector<axioth::MovingTank> patrol;
-    {
-      auto add_patrol = [&](float cx, float cz, float hx, float hz, float spd, float sc) {
-        axioth::MovingTank t;
-        t.cx = cx; t.cz = cz; t.hx = hx; t.hz = hz;
-        t.speed = spd; t.scale = sc;
-        t.path_t = static_cast<float>(patrol.size()) * 0.17f;
-        t.y = map.height_at_world(cx, cz);
-        t.update(0.0f, &map);
-        patrol.push_back(std::move(t));
-      };
-      add_patrol(world_size * 0.25f, world_size * 0.25f, 50.0f, 35.0f, 14.0f, 2.0f);
-      add_patrol(world_size * 0.7f,  world_size * 0.4f,  40.0f, 40.0f, 11.0f, 1.7f);
-      add_patrol(world_size * 0.5f,  world_size * 0.75f, 55.0f, 30.0f, 16.0f, 2.2f);
-      std::cout << "Patrol tanks: " << patrol.size() << "\n";
     }
 
     axioth::Camera camera;
@@ -311,8 +293,7 @@ int main(int argc, char* argv[]) {
 
       for (auto& t : trees)
         t.update(dt);
-      for (auto& tank : patrol)
-        tank.update(dt, &map);
+      tanks.update(dt);
 
       // Slow orbital motion of metaball centres
       meta_time += dt;
@@ -355,6 +336,7 @@ int main(int argc, char* argv[]) {
       }
 
       environment.begin(mvp, camera, map.cell_size, meta_time);
+      tanks.prepare(map, camera, environment);
       environment.material(axioth::Environment::Material::Terrain);
       land_mesh.draw(environment);
       environment.material(axioth::Environment::Material::Object);
@@ -362,8 +344,7 @@ int main(int argc, char* argv[]) {
         if (environment.place(t.root_x,t.root_z,32)) t.draw();
       for (auto& prop : props)
         if (environment.place(prop.center_x,prop.center_z,prop.radius)) prop.draw();
-      for (auto& tank : patrol)
-        if (environment.place(tank.x,tank.z,10)) tank.draw();
+      tanks.draw(environment);
       environment.material(axioth::Environment::Material::Chrome);
       if (environment.place(mbase_x,mbase_z,12)) mmesh.draw();
       environment.material(axioth::Environment::Material::Koi);
@@ -375,7 +356,6 @@ int main(int argc, char* argv[]) {
 
     for (auto& t : trees) t.mesh.destroy();
     for (auto& rob : props) rob.destroy();
-    for (auto& tank : patrol) tank.destroy();
     mmesh.destroy();
     land_mesh.destroy();
   } catch (const std::exception& e) {

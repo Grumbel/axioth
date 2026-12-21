@@ -1,12 +1,22 @@
 # TODO / Handoff
 
 ## Current tip
-A larger wrapping landscape with high ridges, deep canyons and a low
-basin around the starting portal. Next, upgrade the tank patrols.
+Armored tank patrols among the ridges of a wrapping world. Run with
+`nix run`. Hold Shift or gamepad RB to fly faster.
 
 **Base commit for this work line:** 3eceb58
 
 ## This step
+- Cyan and amber tanks share beveled hull and turret meshes. They have
+  running lights, animated treads and short-range contact shadows.
+- The turrets scan independently as the tanks follow circular routes.
+  The hulls tilt with the ground under the two tracks. Route selection
+  samples the grade around each loop to avoid steep banks.
+- Verified tank meshes and checked the patrol near the starting portal
+  in Xvfb. CTest covers slopes, cliff rejection and complete laps across
+  both seams in both directions.
+
+## Previous work
 - The 192 × 192 tile map wraps on both horizontal axes. Terrain reaches
   108 units above the canyon floors. Hold Shift or gamepad RB to fly at
   four times the usual speed.
@@ -14,8 +24,6 @@ basin around the starting portal. Next, upgrade the tank patrols.
   world. Ground sampling and planting rays use the same triangles.
 - CTest checks periodic heights, triangle interpolation and ray hits
   across both edges. Flew over the ridges and checked the opening view.
-
-## Previous work
 - Fly through the ring just left of the starting view to reach the
   elevated tunnel. Fly back through the exit to return. The rings work
   from either side and preserve the camera offset and relative heading.
@@ -40,8 +48,6 @@ basin around the starting portal. Next, upgrade the tank patrols.
   for all 256 cases. Shared edges now interpolate in the same direction.
   Across 101 poses of the five-ball scene, every triangle edge had a
   matching neighbor and none had zero length.
-- **MovingTank**: rectangular patrol loop, follows heightmap floor, rebuilds mesh on pose change
-- Three patrol tanks at different speeds/scales
 - **Canyon tunnels**: tunnel segments placed on heightmap floor cells (h==0 channels)
 - Fixed the patrol build by keeping `MovingTank` in `axioth`, forward-declaring
   `Heightmap`, and computing `world_size` before patrol setup. The Nix release

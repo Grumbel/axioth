@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright 2025 Ingo Ruhnke <grumbel@gmail.com>
 #include "procedural/primitives.hpp"
-#include "world/heightmap.hpp"
 #include "render/gl_loader.hpp"
 
 #include <glm/glm.hpp>
@@ -192,27 +191,6 @@ PrimMesh PrimMesh::robot(float x, float base_y, float z, float scale,
   return from_builder(mb);
 }
 
-PrimMesh PrimMesh::tank(float x, float base_y, float z, float yaw_deg, float scale) {
-  MeshBuilder mb;
-  const float s = scale;
-  // hull
-  mb.add_box_yaw(x, base_y + 0.45f*s, z, 1.4f*s, 0.35f*s, 0.9f*s, yaw_deg, 0.15f, 0.55f, 0.7f);
-  // deck
-  mb.add_box_yaw(x, base_y + 0.85f*s, z, 1.1f*s, 0.12f*s, 0.7f*s, yaw_deg, 0.2f, 0.65f, 0.8f);
-  // turret
-  mb.add_box_yaw(x, base_y + 1.25f*s, z, 0.55f*s, 0.28f*s, 0.55f*s, yaw_deg, 0.25f, 0.7f, 0.85f);
-  // barrel
-  mb.add_box_yaw(x + 0.9f*s * std::cos(to_rad(yaw_deg)),
-                 base_y + 1.3f*s,
-                 z + 0.9f*s * std::sin(to_rad(yaw_deg)),
-                 0.7f*s, 0.08f*s, 0.08f*s, yaw_deg, 0.9f, 0.95f, 1.0f);
-  // treads (side strips)
-  mb.add_box_yaw(x, base_y + 0.25f*s, z, 1.5f*s, 0.22f*s, 1.05f*s, yaw_deg, 0.08f, 0.25f, 0.35f);
-  // neon edge accents
-  mb.add_box_yaw(x, base_y + 0.7f*s, z, 1.42f*s, 0.04f*s, 0.92f*s, yaw_deg, 0.3f, 0.95f, 1.0f);
-  return from_builder(mb);
-}
-
 namespace {
 
 // Extrude a polygonal annulus along local X. Half a turn makes a tunnel
@@ -307,58 +285,6 @@ PrimMesh PrimMesh::portal_ring(float x, float y, float z, float radius, float ya
                    0.63f,0.13f,0.13f, yaw_deg, 2.2f,1.5f,0.44f);
   }
   return from_builder(mb);
-}
-
-void MovingTank::set_pose(float px, float py, float pz, float yaw) {
-  if (std::fabs(px - x) > 1e-3f || std::fabs(pz - z) > 1e-3f ||
-      std::fabs(py - y) > 1e-3f || std::fabs(yaw - yaw_deg) > 0.5f) {
-    dirty = true;
-  }
-  x = px; y = py; z = pz; yaw_deg = yaw;
-}
-
-void MovingTank::update(float dt, const Heightmap* map) {
-  path_t += (speed * dt) / std::max(2.0f * (hx + hz), 1.0f);
-  if (path_t > 1.0f) path_t -= std::floor(path_t);
-
-  // Rectangular loop: bottom → right → top → left
-  float peri = 2.0f * (hx + hz);
-  float d = path_t * peri;
-  float px, pz, yaw;
-  if (d < hx * 2.0f) {
-    // bottom edge, +X
-    float u = d / (hx * 2.0f);
-    px = cx - hx + u * 2.0f * hx;
-    pz = cz - hz;
-    yaw = 0.0f;
-  } else if (d < hx * 2.0f + hz * 2.0f) {
-    float u = (d - hx * 2.0f) / (hz * 2.0f);
-    px = cx + hx;
-    pz = cz - hz + u * 2.0f * hz;
-    yaw = 90.0f;
-  } else if (d < hx * 4.0f + hz * 2.0f) {
-    float u = (d - hx * 2.0f - hz * 2.0f) / (hx * 2.0f);
-    px = cx + hx - u * 2.0f * hx;
-    pz = cz + hz;
-    yaw = 180.0f;
-  } else {
-    float u = (d - hx * 4.0f - hz * 2.0f) / (hz * 2.0f);
-    px = cx - hx;
-    pz = cz + hz - u * 2.0f * hz;
-    yaw = 270.0f;
-  }
-
-  float py = y;
-  if (map) {
-    py = map->height_at_world(px, pz);
-  }
-  set_pose(px, py, pz, yaw);
-
-  if (dirty) {
-    mesh.destroy();
-    mesh = PrimMesh::tank(x, y, z, yaw_deg, scale);
-    dirty = false;
-  }
 }
 
 } // namespace axioth

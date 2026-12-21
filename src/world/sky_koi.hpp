@@ -9,6 +9,7 @@
 namespace axioth {
 
 struct Camera;
+struct Heightmap;
 class Environment;
 
 class SkyKoi {

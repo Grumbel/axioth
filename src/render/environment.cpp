@@ -132,9 +132,10 @@ uniform mat4 u_mvp, u_pose;
 uniform int u_material;
 uniform float u_phase;
 uniform vec3 u_offset;
-out vec3 v_color, v_normal, v_world_pos;
+out vec3 v_color, v_normal, v_world_pos, v_local;
 void main() {
   v_color = a_color;
+  v_local = a_pos;
   v_normal = a_normal;
   v_world_pos = a_pos;
   if (u_material == 3) {
@@ -146,6 +147,9 @@ void main() {
     float slope = -1.48/8.0 * (2.0*s*sin(wave) + 7.0*s*s*cos(wave));
     v_world_pos = (u_pose * vec4(a_pos + vec3(0,0,dz), 1.0)).xyz;
     v_normal = mat3(u_pose) * (a_normal - vec3(slope*a_normal.z, 0, 0));
+  } else if (u_material == 4) {
+    v_world_pos = (u_pose * vec4(a_pos, 1.0)).xyz;
+    v_normal = mat3(u_pose) * a_normal;
   }
   v_world_pos += u_offset;
   gl_Position = u_mvp * vec4(v_world_pos, 1.0);
@@ -153,9 +157,12 @@ void main() {
 )";
 
 constexpr char scene_fragment[] = R"(
-in vec3 v_color, v_normal, v_world_pos;
+in vec3 v_color, v_normal, v_world_pos, v_local;
+uniform float u_phase;
 uniform vec3 u_eye;
 uniform float u_cell_size;
+uniform int u_shadow_count;
+uniform mat4 u_shadows[8];
 uniform int u_material;
 out vec4 frag_color;
 
@@ -189,6 +196,12 @@ void main() {
     neon = mix(neon, vec3(1.0, 0.54, 0.78), smoothstep(44.0, 88.0, v_world_pos.y));
     lit = lit * vec3(0.82, 0.84, 0.94) + vec3(0.02, 0.018, 0.08);
     lit += neon * edge * (0.85 - altitude * 0.40);
+    for (int i = 0; i < u_shadow_count; ++i) {
+      vec3 local = (u_shadows[i] * vec4(v_world_pos,1.0)).xyz;
+      vec2 d = max(abs(local.xz - vec2(0.13,0.10)) - vec2(1.40,0.92), vec2(0));
+      float shade = 1.0 - smoothstep(0.0,0.63,length(d));
+      lit *= 1.0 - 0.78*shade*(1.0-smoothstep(80.0,100.0,dist));
+    }
   } else if (u_material == 2) {
     // A classic two-hemisphere chrome environment with a reflected grid.
     vec3 ray = reflect(-view, n);
@@ -202,6 +215,22 @@ void main() {
     lit = v_color * (vec3(0.56, 0.47, 0.52) + 0.43*facing + 0.42*diffuse);
     lit += vec3(0.9, 0.95, 1.0)*pow(gloss, 42.0);
     lit += vec3(0.74, 0.62, 0.42)*pow(1.0-facing, 3.0);
+  } else if (u_material == 4) {
+    float gloss = pow(max(dot(reflect(-view,n), sun), 0.0), 24.0);
+    lit = lit*0.80 + vec3(0.52,0.66,0.93)*gloss + v_color*0.15;
+    // Bright trim is self-lit. Route the moving tread pattern around
+    // both track pods in local space, with the upper run moving forward.
+    if (max(max(v_color.r,v_color.g),v_color.b) > 1.0)
+      lit = v_color;
+    if (abs(v_local.z) > 0.76 && abs(v_local.z) < 1.19 && v_local.y < 0.84) {
+      vec2 p = v_local.xy - vec2(0,0.42);
+      float end = max(abs(p.x)-1.34,0.0);
+      float arc = clamp(p.x,-1.34,1.34) + sign(p.x)*0.42*atan(end,abs(p.y)+0.0001);
+      const float halfBelt = 2.68 + 0.42*3.14159265;
+      float belt = p.y > 0.0 ? arc : halfBelt-arc;
+      float pad = abs(fract((belt-u_phase)*18.0/halfBelt)-0.5);
+      lit += vec3(0.11,0.14,0.21)*smoothstep(0.13,0.24,pad);
+    }
   } else {
     lit += 0.22 * v_color * pow(1.0-facing, 2.0);
   }
@@ -252,7 +281,14 @@ void Environment::material(Material type) {
   m_scene.set_int("u_material", static_cast<int>(type));
 }
 
-void Environment::koi_pose(const float* pose, float phase) {
+void Environment::tank_shadows(const float* inverse_poses, int count) {
+  m_scene.set_int("u_shadow_count", count);
+  if (count)
+    gl::UniformMatrix4fv(gl::GetUniformLocation(m_scene.id(), "u_shadows[0]"),
+                        count, GL_FALSE, inverse_poses);
+}
+
+void Environment::pose(const float* pose, float phase) {
   m_scene.set_mat4("u_pose", pose);
   m_scene.set_float("u_phase", phase);
 }

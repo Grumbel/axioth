@@ -42,6 +42,12 @@ add_executable(axioth
   src/world/tunnels.hpp
   src/world/sky_koi.cpp
   src/world/sky_koi.hpp
+  src/world/tank_patrol.cpp
+  src/world/tank_patrol.hpp
+  src/world/tanks.cpp
+  src/world/tanks.hpp
+  src/procedural/tank.cpp
+  src/procedural/tank.hpp
   src/procedural/koi.cpp
   src/procedural/koi.hpp
   src/procedural/lsystem.cpp
@@ -77,4 +83,8 @@ if(BUILD_TESTING)
   target_include_directories(terrain_test PRIVATE src)
   target_link_libraries(terrain_test PRIVATE glm::glm)
   add_test(NAME periodic_terrain COMMAND terrain_test)
+  add_executable(tank_test tests/tank_test.cpp src/world/heightmap.cpp src/world/tank_patrol.cpp)
+  target_include_directories(tank_test PRIVATE src)
+  target_link_libraries(tank_test PRIVATE glm::glm)
+  add_test(NAME tank_patrols COMMAND tank_test)
 endif()
