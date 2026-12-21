@@ -33,6 +33,10 @@ add_executable(axioth
   src/world/biome_grid.hpp
   src/world/ray_heightmap.cpp
   src/world/ray_heightmap.hpp
+  src/world/portals.cpp
+  src/world/portals.hpp
+  src/world/tunnels.cpp
+  src/world/tunnels.hpp
   src/world/sky_koi.cpp
   src/world/sky_koi.hpp
   src/procedural/koi.cpp
@@ -55,3 +59,15 @@ target_link_libraries(axioth PRIVATE
 )
 
 install(TARGETS axioth RUNTIME DESTINATION bin)
+
+include(CTest)
+if(BUILD_TESTING)
+  add_executable(portal_test
+    tests/portal_test.cpp
+    src/render/camera.cpp
+    src/world/portals.cpp
+  )
+  target_include_directories(portal_test PRIVATE src)
+  target_link_libraries(portal_test PRIVATE SDL3::SDL3 glm::glm)
+  add_test(NAME portal_crossings COMMAND portal_test)
+endif()

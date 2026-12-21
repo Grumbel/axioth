@@ -69,7 +69,7 @@ struct PrimMesh {
   // Floating geometric crystal (stacked boxes / wedges)
   static PrimMesh crystal(float x, float y, float z, float scale);
 
-  // Simple ring portal (octagonal frame)
+  // Open circular portal facing along local +X
   static PrimMesh portal_ring(float x, float y, float z, float radius, float yaw_deg = 0.0f);
 };
 

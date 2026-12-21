@@ -1,11 +1,22 @@
 # TODO / Handoff
 
 ## Current tip
-Flying koi over a twilight grid. Next, open up the canyon arches.
+Flying koi, a ringed planet, chrome metaballs, and a pair of linked
+portals over neon canyons. Run with `nix run`.
 
 **Base commit for this work line:** 3eceb58
 
 ## This step
+- Fly through the ring just left of the starting view to reach the
+  elevated tunnel. Fly back through the exit to return. The rings work
+  from either side and preserve the camera offset and relative heading.
+- Rebuilt tunnels with open arches and light strips. The current map has
+  24 elevated sections and 23 on flat, connected stretches of canyon floor.
+- The Nix release build runs CTest for crossings, reverse travel, misses,
+  and exact landings. Verified the installed binary by flying through the
+  entrance in Xvfb with Mesa llvmpipe.
+
+## Previous work
 - Five schools of sky koi orbit above the terrain. Q, right mouse, or
   gamepad Y calls five visitors to circle ahead for 16 seconds. Up to
   four visiting schools can coexist.
@@ -13,12 +24,10 @@ Flying koi over a twilight grid. Next, open up the canyon arches.
   shader to carry a wave from nose to tail.
 - Checked all three meshes for invalid positions, normals, indices and
   collapsed triangles. Tested Q, right mouse and tree planting in Xvfb.
-
-## Previous work
-- Turn the terrain faces upward so they receive sunlight, trace the tile
-  edges in the shader, and fade the far ridges into the horizon.
-- Frame the world against a procedural ringed planet and stars.
-- Give the floating cluster a reflective finish.
+- Turned terrain faces upward for sunlight, traced the tile edges in the
+  shader, and faded the far ridges into the horizon.
+- Framed the world against a procedural ringed planet and stars.
+- Gave the floating cluster a reflective finish.
 - Verified the scene with Mesa llvmpipe on a private Xvfb display.
 - Restored marching-cubes cases 64–191 and added a compile-time check
   for all 256 cases. Shared edges now interpolate in the same direction.

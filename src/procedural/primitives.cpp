@@ -4,6 +4,7 @@
 #include "world/heightmap.hpp"
 #include "render/gl_loader.hpp"
 
+#include <glm/glm.hpp>
 #include <cmath>
 #include <algorithm>
 
@@ -97,10 +98,6 @@ void MeshBuilder::add_wedge(float cx, float cy, float cz,
     float nz = e1x*e2y - e1y*e2x;
     float len = std::sqrt(nx*nx+ny*ny+nz*nz);
     if (len > 1e-8f) { nx/=len; ny/=len; nz/=len; }
-    auto put = [&](float x, float y, float z) {
-      rot_y(x, z, yaw);
-      verts.push_back({cx+x, cy+y, cz+z, nx, ny, nz, r, g, b});
-    };
     unsigned base = static_cast<unsigned>(verts.size());
     // rotate normals too for consistency
     float rnx = nx, rny = ny, rnz = nz;
@@ -208,27 +205,57 @@ PrimMesh PrimMesh::tank(float x, float base_y, float z, float yaw_deg, float sca
   return from_builder(mb);
 }
 
-PrimMesh PrimMesh::tunnel_segment(float x, float y, float z,
-                                  float length, float radius,
-                                  float yaw_deg) {
-  MeshBuilder mb;
-  // U-shaped cross-section extruded along local +X
-  const int segs = 8;
-  const float half = length * 0.5f;
-  // floor
-  mb.add_box_yaw(x, y, z, half, 0.15f, radius * 1.1f, yaw_deg, 0.12f, 0.35f, 0.45f);
-  // walls + arched ceiling as stepped boxes
-  for (int i = 0; i <= segs; ++i) {
-    float a0 = kPi * (i / static_cast<float>(segs)); // 0..pi
-    float px = 0.0f;
-    float py = std::sin(a0) * radius;
-    float pz = std::cos(a0) * radius;
-    // block along arch
-    mb.add_box_yaw(x, y + py + 0.2f, z, half, 0.18f, 0.22f, yaw_deg,
-                   0.1f + 0.05f * (i % 2), 0.4f, 0.55f);
+namespace {
+
+// Extrude a polygonal annulus along local X. Half a turn makes a tunnel
+// shell, a full turn makes a gate. Keep both surfaces for inside views.
+void arch(MeshBuilder& mesh, glm::vec3 center, float yaw_deg, float half_length,
+          float inner, float outer, glm::vec3 color, bool full = false) {
+  using glm::vec3;
+  float yaw = to_rad(yaw_deg);
+  vec3 axis{std::cos(yaw), 0, std::sin(yaw)};
+  vec3 side{-axis.z, 0, axis.x};
+  vec3 end = axis * half_length;
+  auto radial = [&](int i) {
+    float a = (i % 32) * kPi / 16;
+    return side * std::cos(a) + vec3{0, std::sin(a), 0};
+  };
+  auto quad = [&](vec3 a, vec3 b, vec3 c, vec3 d) {
+    vec3 n = glm::normalize(glm::cross(b-a, c-a));
+    unsigned k = static_cast<unsigned>(mesh.verts.size());
+    for (vec3 p : {a,b,c,d}) {
+      p += center;
+      mesh.verts.push_back({p.x,p.y,p.z, n.x,n.y,n.z, color.r,color.g,color.b});
+    }
+    mesh.indices.insert(mesh.indices.end(), {k,k+1,k+2,k,k+2,k+3});
+  };
+  for (int i = 0; i < (full ? 32 : 16); ++i) {
+    vec3 a = radial(i), b = radial(i+1);
+    vec3 ia = a*inner, ib = b*inner, oa = a*outer, ob = b*outer;
+    quad(oa-end, oa+end, ob+end, ob-end);
+    quad(ib-end, ib+end, ia+end, ia-end);
+    quad(ia+end, ib+end, ob+end, oa+end);
+    quad(oa-end, ob-end, ib-end, ia-end);
   }
-  // neon strips along floor edges
-  mb.add_box_yaw(x, y + 0.2f, z, half, 0.05f, radius * 1.05f, yaw_deg, 0.2f, 0.9f, 1.0f);
+}
+
+} // namespace
+
+PrimMesh PrimMesh::tunnel_segment(float x, float y, float z,
+                                  float length, float radius, float yaw_deg) {
+  MeshBuilder mb;
+  const float half = length * 0.5f;
+  const glm::vec3 center{x, y, z};
+  // Space between panels lets strips of sky show through the vault.
+  arch(mb, center, yaw_deg, half*0.82f, radius, radius+0.22f, {0.16f,0.22f,0.48f});
+  arch(mb, center, yaw_deg, half*0.13f, radius-0.26f, radius+0.41f, {0.45f,0.15f,0.60f});
+  arch(mb, center, yaw_deg, half*0.045f, radius-0.31f, radius+0.46f, {0.42f,1.9f,2.1f});
+  mb.add_box_yaw(x,y-0.18f,z, half,0.21f,radius+0.35f, yaw_deg, 0.12f,0.12f,0.32f);
+  for (float side : {-1.0f,1.0f}) {
+    float dx = 0, dz = side * radius*0.79f;
+    rot_y(dx, dz, to_rad(yaw_deg));
+    mb.add_box_yaw(x+dx,y+0.06f,z+dz, half,0.05f,0.10f, yaw_deg, 0.2f,1.3f,1.8f);
+  }
   return from_builder(mb);
 }
 
@@ -260,22 +287,17 @@ PrimMesh PrimMesh::crystal(float x, float y, float z, float scale) {
 
 PrimMesh PrimMesh::portal_ring(float x, float y, float z, float radius, float yaw_deg) {
   MeshBuilder mb;
-  const int n = 12;
-  for (int i = 0; i < n; ++i) {
-    float a = (i / static_cast<float>(n)) * 2.0f * kPi;
-    float lx = std::cos(a) * radius;
-    float ly = std::sin(a) * radius;
-    // local: ring in YZ plane facing +X after yaw
-    float px = 0.0f;
-    float py = ly;
-    float pz = lx;
-    float yaw = to_rad(yaw_deg);
-    rot_y(px, pz, yaw);
-    mb.add_box(x + px, y + py, z + pz, 0.2f, 0.25f, 0.25f,
-               0.2f, 0.85f, 0.95f);
+  const glm::vec3 center{x,y,z};
+  arch(mb, center, yaw_deg, 0.38f, radius, radius+0.14f, {0.26f,2.2f,2.2f}, true);
+  arch(mb, center, yaw_deg, 0.56f, radius+0.14f, radius+0.64f, {0.36f,0.12f,0.68f}, true);
+  arch(mb, center, yaw_deg, 0.26f, radius+0.64f, radius+0.77f, {2.4f,0.28f,1.6f}, true);
+  for (int i = 0; i < 16; ++i) {
+    float a = i * kPi/8;
+    float dx = 0, dz = std::cos(a)*(radius+0.50f);
+    rot_y(dx, dz, to_rad(yaw_deg));
+    mb.add_box_yaw(x+dx, y+std::sin(a)*(radius+0.50f), z+dz,
+                   0.63f,0.13f,0.13f, yaw_deg, 2.2f,1.5f,0.44f);
   }
-  // inner glow plate
-  mb.add_box_yaw(x, y, z, 0.08f, radius * 0.7f, radius * 0.7f, yaw_deg, 0.4f, 0.2f, 0.7f);
   return from_builder(mb);
 }
 

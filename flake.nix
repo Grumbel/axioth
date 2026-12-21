@@ -27,6 +27,8 @@
             glm
           ];
 
+          doCheck = true;
+
           cmakeFlags = [
             "-DCMAKE_BUILD_TYPE=Release"
           ];

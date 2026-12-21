@@ -9,6 +9,8 @@
 #include "render/environment.hpp"
 #include "world/heightmap.hpp"
 #include "world/sky_koi.hpp"
+#include "world/tunnels.hpp"
+#include "world/portals.hpp"
 #include "world/biome_grid.hpp"
 #include "world/ray_heightmap.hpp"
 #include "procedural/lsystem.hpp"
@@ -145,29 +147,7 @@ int main(int argc, char* argv[]) {
         }
       }
 
-      // Tunnel corridor across the map (elevated archway)
-      {
-        float ty = 4.0f;
-        float tz = map.size_z * map.cell_size * 0.35f;
-        for (int i = 0; i < 14; ++i) {
-          float tx = 16.0f + i * 12.0f;
-          props.push_back(axioth::PrimMesh::tunnel_segment(tx, ty, tz, 11.0f, 4.5f, 0.0f));
-        }
-        // branch tunnel
-        float bx = map.size_x * map.cell_size * 0.55f;
-        for (int i = 0; i < 10; ++i) {
-          float bz = 20.0f + i * 12.0f;
-          props.push_back(axioth::PrimMesh::tunnel_segment(bx, ty + 1.0f, bz, 11.0f, 4.0f, 90.0f));
-        }
-      }
-
-      // Portal rings floating
-      {
-        float cx = map.size_x * map.cell_size * 0.5f;
-        float cz = map.size_z * map.cell_size * 0.65f;
-        props.push_back(axioth::PrimMesh::portal_ring(cx, 18.0f, cz, 6.0f, 0.0f));
-        props.push_back(axioth::PrimMesh::portal_ring(cx + 40.0f, 24.0f, cz - 30.0f, 5.0f, 35.0f));
-      }
+      axioth::build_tunnels(map, props);
 
       // Extra tanks in a formation
       {
@@ -184,33 +164,6 @@ int main(int argc, char* argv[]) {
                 << " towers=" << n_tower
                 << " crystals=" << n_crystal
                 << " (+ tunnels & portals)\n";
-    }
-
-    // Tunnels along canyon floors
-    {
-      int placed = 0;
-      for (int z = 2; z < map.size_z - 2 && placed < 24; ++z) {
-        for (int x = 2; x < map.size_x - 2 && placed < 24; ++x) {
-          if (map.height_at(x, z) > 0) continue;
-          int low_n = 0;
-          if (map.height_at(x+1,z) <= 1) ++low_n;
-          if (map.height_at(x-1,z) <= 1) ++low_n;
-          if (map.height_at(x,z+1) <= 1) ++low_n;
-          if (map.height_at(x,z-1) <= 1) ++low_n;
-          if (low_n < 2) continue;
-          if ((x + z * 3) % 5 != 0) continue;
-          float wx = (x + 0.5f) * map.cell_size;
-          float wy = map.world_height_at(x, z);
-          float wz = (z + 0.5f) * map.cell_size;
-          float yaw = 0.0f;
-          if (map.height_at(x, z+1) <= 1 && map.height_at(x, z-1) <= 1)
-            yaw = 90.0f;
-          props.push_back(axioth::PrimMesh::tunnel_segment(
-              wx, wy, wz, map.cell_size * 0.95f, map.cell_size * 0.42f, yaw));
-          ++placed;
-        }
-      }
-      std::cout << "Canyon tunnel pieces: " << placed << "\n";
     }
 
     // Patrolling Tron tanks on the landscape
@@ -279,6 +232,7 @@ int main(int argc, char* argv[]) {
               << "  Tree grows in a wave from the ground\n"
               << "  Floating metaball cluster drifts above the centre\n"
               << "  R – shake nearest tree in view\n"
+              << "  Fly through the neon rings to travel between them\n"
               << "  Tron tanks patrol the landscape\n"
               << "  ESC / Start – quit\n";
 
@@ -295,7 +249,9 @@ int main(int argc, char* argv[]) {
 
       axioth::InputState in = window.sample_input(dt);
       if (in.quit) break;
+      glm::vec3 previous{camera.pos_x, camera.pos_y, camera.pos_z};
       camera.apply_input(in, dt);
+      axioth::traverse_portals(previous, camera);
 
       if (in.call_koi) koi.call(camera, map);
       koi.update(dt);
